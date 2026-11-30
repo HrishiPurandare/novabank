@@ -1,6 +1,9 @@
-"""Deterministic demo data: the same seed always produces the same customers, IBANs and statements.
+"""Deterministic demo data.
 
-Tests and demos depend on that: "Sara's current account balance is AED 18,240.15" must stay true.
+- Who the customers are, their account numbers (IBANs) and employers depend only on the seed, never on
+  the date: screenshots, visual baselines and test data can name an IBAN.
+- Statements cover the last ~90 days before `today`, so balances and transactions change with the date.
+  Same seed and same `today` give exactly the same data.
 """
 
 import random
@@ -109,6 +112,9 @@ def _events(account_type: str, rng: random.Random, start: date, today: date, emp
 def seed(*, seed_value: int = 42, today: date | None = None, days: int = 90) -> dict:
     """Create the demo customers with ~90 days of statements. Returns a short summary."""
     rng = random.Random(seed_value)  # noqa: S311 - reproducible test data, not security
+    # A separate generator for identities. With one shared generator, the number of statement rows
+    # (which depends on the date) shifted every later account number: IBANs changed from day to day.
+    ids = random.Random(f"{seed_value}:identities")  # noqa: S311 - same reason
     today = today or date.today()
     start = today - timedelta(days=days)
     User = get_user_model()
@@ -120,9 +126,9 @@ def seed(*, seed_value: int = 42, today: date | None = None, days: int = 90) -> 
             email=customer.email, full_name=customer.full_name, password=DEMO_PASSWORD
         )
         summary["customers"] += 1
-        employer = rng.choice(EMPLOYERS)
+        employer = ids.choice(EMPLOYERS)
         for account_type, nickname, status in customer.accounts:
-            account_number = "".join(str(rng.randint(0, 9)) for _ in range(16))
+            account_number = "".join(str(ids.randint(0, 9)) for _ in range(16))
             account = Account.objects.create(
                 owner=user,
                 iban=make_uae_iban(account_number),

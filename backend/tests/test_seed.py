@@ -36,6 +36,21 @@ def test_a_different_seed_gives_different_data(db):
     assert snapshot() != first
 
 
+def identities():
+    return sorted((a.owner.email, a.nickname, a.iban) for a in Account.objects.all())
+
+
+def test_ibans_do_not_depend_on_the_day_the_data_is_seeded(db):
+    # Statements are relative to "today", but who owns which account number must not be: screenshots,
+    # visual baselines and test data that mention an IBAN would break every day. Found by the
+    # Playwright visual tests: CI seeded on 2026-11-30 and a laptop seeded on 2026-11-25 had different IBANs.
+    seed(seed_value=7, today=TODAY)
+    first = identities()
+    reset()
+    seed(seed_value=7, today=date(2026, 12, 9))  # a different day, and a different number of statement rows
+    assert identities() == first
+
+
 @pytest.fixture
 def seeded(db):
     return seed(today=TODAY)

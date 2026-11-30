@@ -2,6 +2,13 @@
 
 All notable changes to NovaBank. Dates are when the work was done.
 
+## [1.2.1] - 2026-11-30
+
+### Fixed
+- **Demo IBANs no longer change with the day the data is seeded.** Account numbers and employers came from the same random generator as the statements, and the number of statement rows depends on the date, so every account number after the first shifted from day to day. Identities now have their own generator (`seed.py`), so the same seed gives the same customers, IBANs and employers on any day; statements still cover the last 90 days. Every demo IBAN changes once with this release. New test: `test_ibans_do_not_depend_on_the_day_the_data_is_seeded`.
+
+Found by reviewing the first visual-regression baselines of the Playwright suite (playwright-ts-sdet-framework): CI and a laptop, seeded on different days, showed different IBANs for the same customer.
+
 ## [1.2.0] - 2026-11-25
 
 ### Fixed
