@@ -1,7 +1,8 @@
 """Deterministic demo data.
 
-- Who the customers are, their account numbers (IBANs) and employers depend only on the seed, never on
-  the date: screenshots, visual baselines and test data can name an IBAN.
+- Who the customers are, their account numbers (IBANs), employers and the order their accounts are
+  listed in depend only on the seed, never on the date: screenshots, visual baselines and test data
+  can name an IBAN.
 - Statements cover the last ~90 days before `today`, so balances and transactions change with the date.
   Same seed and same `today` give exactly the same data.
 """
@@ -135,7 +136,7 @@ def seed(*, seed_value: int = 42, today: date | None = None, days: int = 90) -> 
                 type=account_type,
                 nickname=nickname,
                 status=status,
-                opened_at=_at(start, rng),
+                opened_at=_at(start, ids),  # its time decides the order accounts are listed in
             )
             balance = Decimal("0.00")
             rows = []

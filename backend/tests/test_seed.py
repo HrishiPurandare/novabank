@@ -37,13 +37,16 @@ def test_a_different_seed_gives_different_data(db):
 
 
 def identities():
-    return sorted((a.owner.email, a.nickname, a.iban) for a in Account.objects.all())
+    # In the order the app lists them (Account.Meta.ordering), not sorted: the order is part of the page.
+    # opened_at's date is `today - 90 days`, so only its time of day is compared.
+    return [(a.owner.email, a.nickname, a.iban, a.opened_at.time()) for a in Account.objects.all()]
 
 
-def test_ibans_do_not_depend_on_the_day_the_data_is_seeded(db):
+def test_accounts_and_their_order_do_not_depend_on_the_day_the_data_is_seeded(db):
     # Statements are relative to "today", but who owns which account number must not be: screenshots,
     # visual baselines and test data that mention an IBAN would break every day. Found by the
-    # Playwright visual tests: CI seeded on 2026-11-30 and a laptop seeded on 2026-11-25 had different IBANs.
+    # Playwright visual tests: CI seeded on 2026-11-30 and a laptop seeded on 2026-11-25 had different IBANs
+    # (fixed in 1.2.1), and then a different account order (opening times, fixed in 1.2.2).
     seed(seed_value=7, today=TODAY)
     first = identities()
     reset()

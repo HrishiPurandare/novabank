@@ -2,6 +2,13 @@
 
 All notable changes to NovaBank. Dates are when the work was done.
 
+## [1.2.2] - 2026-11-30
+
+### Fixed
+- **The order of a customer's accounts no longer changes with the seed date.** Accounts are listed by opening time, and the time of day still came from the statements' random generator, so 1.2.1 fixed the IBANs but Lina's accounts could appear in a different order each day. Opening times now use the identities generator too. The regression test now compares accounts in the order the app lists them, with their opening time of day.
+
+Found the same way: reviewing the visual baselines retaken for 1.2.1.
+
 ## [1.2.1] - 2026-11-30
 
 ### Fixed
