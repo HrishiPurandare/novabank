@@ -17,7 +17,7 @@ NovaBank is fictional. All customers, accounts and money are invented test data.
 |---|---|
 | **What** | A fictional UAE bank: accounts, statements, beneficiaries with emailed codes, transfers with real limit rules, ISO 20022 `pacs.008` for payments to other banks |
 | **Stack** | Django 5.2 LTS + DRF · Angular 21 (signals, zoneless) · Postgres 17 · nginx · Docker Compose · Mailpit |
-| **Tests** | 161 API tests (+3 concurrency tests on real Postgres row locks) · 134 Angular unit tests · 29-check smoke test against the running containers |
+| **Tests** | 162 API tests (+3 concurrency tests on real Postgres row locks) · 138 Angular unit tests · 30-check smoke test against the running containers |
 | **CI** | 4 jobs on every push: API on SQLite and Postgres, front end (format, tests, build), and the whole Docker stack + smoke test |
 | **Run it** | `docker compose up --build --wait` → http://localhost:8080 |
 
@@ -95,11 +95,11 @@ npm ci && npm start               # http://localhost:4200 (proxies /api to :8000
 
 ```bash
 cd backend && pytest -q           # 159 API tests (+3 concurrency tests on Postgres)
-cd frontend && npm test           # 132 Angular unit tests (Vitest, run in UTC)
+cd frontend && npm test           # 138 Angular unit tests (Vitest, run in UTC)
 ```
 
 ```bash
-docker compose up --build --wait && python3 e2e/smoke.py    # 29 checks against the running containers
+docker compose up --build --wait && python3 e2e/smoke.py    # 30 checks against the running containers
 ```
 
 CI builds the whole Docker stack on every push and runs the smoke test through nginx: security headers, login, a beneficiary confirmed with the code read from the test mail server, an idempotent transfer, and its pacs.008 message. It also runs every API test on **SQLite and Postgres 17**, fails on missing migrations, and fails if the committed `openapi.yaml` no longer matches the code (an unreviewed API contract change).
