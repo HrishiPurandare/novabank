@@ -160,6 +160,72 @@ def test_other_customers_accounts_and_beneficiaries_are_404(auth_api, current, o
     assert balance(omar_account) == Decimal("100.00")
 
 
+# ---------- remarks and names: the statement line keeps the whole text (D-1) ----------
+
+
+def fits_its_column(line: Transaction) -> bool:
+    """SQLite ignores max_length; Postgres refuses a longer value with a 500. Check it on both."""
+    fields = Transaction._meta
+    return (
+        len(line.description) <= fields.get_field("description").max_length
+        and len(line.counterparty) <= fields.get_field("counterparty").max_length
+    )
+
+
+@pytest.mark.parametrize("length", [115, 116, 140])
+def test_a_remark_up_to_140_characters_is_kept_whole(auth_api, current, make_beneficiary, length):
+    remark = "r" * length
+    beneficiary = make_beneficiary()  # "Fatima Noor": 11 characters
+    response = send(
+        auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1.00", remarks=remark
+    )
+    assert response.status_code == 201, response.content
+    line = Transaction.objects.get()
+    assert line.description == f"Transfer to Fatima Noor: {remark}" and fits_its_column(line)
+
+
+def test_the_longest_name_and_the_longest_remark_fit_together(auth_api, current, make_beneficiary):
+    name, remark = "N" * 140, "r" * 140
+    beneficiary = make_beneficiary(name=name)
+    response = send(
+        auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1.00", remarks=remark
+    )
+    assert response.status_code == 201, response.content
+    line = Transaction.objects.get()
+    assert line.description == f"Transfer to {name}: {remark}" and fits_its_column(line)
+
+
+def test_a_150_character_customer_name_fits_the_payees_statement(
+    auth_api, user, current, omar_account, make_beneficiary
+):
+    type(user).objects.filter(pk=user.pk).update(full_name="S" * 150)  # the longest name a customer can have
+    beneficiary = make_beneficiary(iban=omar_account.iban, name="Omar Ali")
+    response = send(
+        auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1.00", remarks="r" * 140
+    )
+    assert response.status_code == 201, response.content
+    credit = omar_account.transactions.get()
+    assert credit.counterparty == "S" * 150 and fits_its_column(credit)
+
+
+def test_a_150_character_customer_name_can_move_money_between_own_accounts(auth_api, user, current, savings):
+    type(user).objects.filter(pk=user.pk).update(full_name="S" * 150)  # saved as the transfer's creditor
+    response = send(auth_api, from_account=current.id, to_account=savings.id, amount="1.00")
+    assert response.status_code == 201, response.content
+    transfer = Transfer.objects.get()
+    assert transfer.creditor_name == "S" * 150
+    assert len(transfer.creditor_name) <= Transfer._meta.get_field("creditor_name").max_length
+
+
+def test_a_141_character_remark_is_refused_and_nothing_moves(auth_api, current, make_beneficiary):
+    beneficiary = make_beneficiary()
+    response = send(
+        auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1.00", remarks="r" * 141
+    )
+    assert response.status_code == 400 and "remarks" in response.json()
+    assert balance(current) == Decimal("80000.00") and not Transaction.objects.exists()
+
+
 # ---------- daily limit: AED 50,000 per customer per Dubai day, across all accounts ----------
 
 

@@ -6,7 +6,7 @@ The check digits use the ISO 13616 mod-97 rule, the same one every real bank use
 import re
 
 NOVABANK_BANK_CODE = "999"  # fictional: no real UAE bank uses it
-UAE_IBAN = re.compile(r"^AE\d{21}$")
+UAE_IBAN = re.compile(r"AE[0-9]{21}")  # [0-9], not \d: \d also accepts Arabic-Indic and other digits
 
 
 def _to_digits(text: str) -> int:
@@ -31,7 +31,7 @@ def normalise(iban: str) -> str:
 
 def is_valid_uae_iban(iban: str) -> bool:
     iban = normalise(iban)
-    if not UAE_IBAN.match(iban):
+    if not UAE_IBAN.fullmatch(iban):
         return False
     rearranged = iban[4:] + iban[:4]
     return _to_digits(rearranged) % 97 == 1

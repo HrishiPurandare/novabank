@@ -91,6 +91,13 @@ def test_invalid_ibans_are_rejected(auth_api, iban):
     assert response.status_code == 400 and response.json()["code"] == "invalid_iban"
 
 
+def test_an_iban_typed_in_arabic_indic_digits_is_refused_and_no_code_is_sent(auth_api, mailoutbox):
+    arabic = "AE" + OMAR_IBAN[2:].translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    response = add(auth_api, iban=arabic)
+    assert response.status_code == 400 and response.json()["code"] == "invalid_iban"
+    assert not Beneficiary.objects.exists() and not mailoutbox
+
+
 def test_iban_is_normalised_as_people_type_it(auth_api):
     response = add(auth_api, iban="ae07 0331 2345 6789 0123 456")
     assert response.status_code == 201 and response.json()["iban"] == OMAR_IBAN

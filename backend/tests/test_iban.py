@@ -17,9 +17,10 @@ def test_a_published_uae_iban_is_valid():
         "AE0703312345678901234567",  # 24 characters
         "GB070331234567890123456",  # not a UAE IBAN
         "AE07033123456789012345X",  # letter in the account number
+        "AE٠٧٠٣٣١٢٣٤٥٦٧٨٩٠١٢٣٤٥٦",  # the valid IBAN above in Arabic-Indic digits: \d alone accepts them
         "",
     ],
-    ids=["typo", "too-short", "too-long", "wrong-country", "letter", "empty"],
+    ids=["typo", "too-short", "too-long", "wrong-country", "letter", "arabic-indic-digits", "empty"],
 )
 def test_invalid_ibans_are_rejected(iban):
     assert not is_valid_uae_iban(iban)

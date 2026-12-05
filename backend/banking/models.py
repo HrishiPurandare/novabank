@@ -57,8 +57,9 @@ class Transaction(models.Model):
         max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
     )
     balance_after = models.DecimalField(max_digits=14, decimal_places=2)
-    description = models.CharField(max_length=140)
-    counterparty = models.CharField(max_length=140, blank=True)
+    # "Transfer from <name of up to 150>: <remark of up to 140>" is 306 characters at most.
+    description = models.CharField(max_length=320)
+    counterparty = models.CharField(max_length=150, blank=True)  # a customer's full name can be 150
     reference = models.CharField(max_length=32, unique=True)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 

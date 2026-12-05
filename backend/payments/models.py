@@ -61,7 +61,7 @@ class Transfer(models.Model):
         Account, on_delete=models.PROTECT, null=True, blank=True, related_name="incoming_transfers"
     )
     beneficiary = models.ForeignKey(Beneficiary, on_delete=models.SET_NULL, null=True, blank=True)
-    creditor_name = models.CharField(max_length=140)
+    creditor_name = models.CharField(max_length=150)  # own-account transfers store the customer's name (150)
     creditor_iban = models.CharField(max_length=23)
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     currency = models.CharField(max_length=3, default="AED")

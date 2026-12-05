@@ -2,6 +2,14 @@
 
 All notable changes to NovaBank. Dates are when the work was done.
 
+## [Unreleased]
+
+### Fixed
+- **A long remark no longer breaks a payment on Postgres (D-1).** The statement line is `Transfer to <payee>: <remark>`, and both may be 140 characters, but the line was stored in 140. On Postgres a remark of 116 characters to an 11-character payee gave a 500 (seen before the fix); SQLite doesn't enforce the length, so tests there never noticed. Statement text is now up to 320 characters and the counterparty up to 150, the longest customer name (migration `banking/0002`). The same 140 limit on a transfer's creditor name broke own-account transfers for customers with names of 141 to 150 characters; it is now 150 too (`payments/0002`, found in review). Both migrations only widen columns; rolling them back would need longer texts cut first. New tests check the remark at 115, 116 and 140, the longest name with the longest remark, a 150-character customer name both ways, and that every saved value fits its column on both databases.
+- **An IBAN typed in Arabic-Indic digits is refused (D-3).** `\d` accepts any Unicode digit, so the same IBAN could be saved twice, once in each script. The rule is now `AE` + 21 digits 0-9.
+
+Found by the BA's requirements review on 2026-12-02; slice 1 of the 4-16 Dec plan.
+
 ## [1.2.2] - 2026-11-30
 
 ### Fixed
