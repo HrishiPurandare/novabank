@@ -4,6 +4,7 @@ NovaBank builds one for every LOCAL transfer (to another UAE bank). The XML is a
 transfer, so the same transfer always gives byte-identical XML (and golden-file tests can compare it).
 """
 
+import re
 from datetime import date, datetime, time, timedelta
 from functools import cache
 from pathlib import Path
@@ -19,6 +20,13 @@ NOVABANK_BIC = "NOVAAEADXXX"  # fictional BIC for the fictional bank
 DUBAI = ZoneInfo("Asia/Dubai")
 CUT_OFF = time(14, 0)  # policy: "made before 2:00 PM on a business day are credited the same day"
 WEEKEND = {5, 6}  # Saturday and Sunday, the UAE weekend since 2022
+# Characters XML 1.0 can't carry. New input can't contain them (core.text); older names might.
+XML_ILLEGAL = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+MAX_NAME = 140  # ISO 20022 Max140Text; customer names may be 150
+
+
+def _name(text: str) -> str:
+    return XML_ILLEGAL.sub("", text)[:MAX_NAME]
 
 
 def settlement_date(created_at: datetime) -> date:
@@ -67,16 +75,16 @@ def build_pacs008(transfer: Transfer) -> bytes:
     _sub(tx, "IntrBkSttlmAmt", f"{transfer.amount:.2f}", Ccy=transfer.currency)
     _sub(tx, "IntrBkSttlmDt", settlement_date(transfer.created_at).isoformat())
     _sub(tx, "ChrgBr", "SLEV")  # charges follow the clearing system's service level
-    _sub(_sub(tx, "Dbtr"), "Nm", transfer.owner.full_name)
+    _sub(_sub(tx, "Dbtr"), "Nm", _name(transfer.owner.full_name))
     _iban_account(tx, "DbtrAcct", transfer.from_account.iban)
     _sub(_sub(_sub(tx, "DbtrAgt"), "FinInstnId"), "BICFI", NOVABANK_BIC)
     # The creditor's bank is identified by the 3-digit UAE bank code inside its IBAN (characters 5-7).
     creditor_agent = _sub(_sub(tx, "CdtrAgt"), "FinInstnId")
     _sub(_sub(creditor_agent, "Othr"), "Id", f"AE-BANK-{transfer.creditor_iban[4:7]}")
-    _sub(_sub(tx, "Cdtr"), "Nm", transfer.creditor_name)
+    _sub(_sub(tx, "Cdtr"), "Nm", _name(transfer.creditor_name))
     _iban_account(tx, "CdtrAcct", transfer.creditor_iban)
-    if transfer.remarks:
-        _sub(_sub(tx, "RmtInf"), "Ustrd", transfer.remarks)
+    if remarks := XML_ILLEGAL.sub("", transfer.remarks):
+        _sub(_sub(tx, "RmtInf"), "Ustrd", remarks)
 
     return etree.tostring(document, xml_declaration=True, encoding="UTF-8", pretty_print=True)
 

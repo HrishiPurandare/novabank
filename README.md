@@ -17,7 +17,7 @@ NovaBank is fictional. All customers, accounts and money are invented test data.
 |---|---|
 | **What** | A fictional UAE bank: accounts, statements, beneficiaries with emailed codes, transfers with real limit rules, ISO 20022 `pacs.008` for payments to other banks |
 | **Stack** | Django 5.2 LTS + DRF · Angular 21 (signals, zoneless) · Postgres 17 · nginx · Docker Compose · Mailpit |
-| **Tests** | 162 API tests (+3 concurrency tests on real Postgres row locks) · 138 Angular unit tests · 30-check smoke test against the running containers |
+| **Tests** | 197 API tests (+3 concurrency tests on real Postgres row locks) · 139 Angular unit tests · 30-check smoke test against the running containers |
 | **CI** | 4 jobs on every push: API on SQLite and Postgres, front end (format, tests, build), and the whole Docker stack + smoke test |
 | **Run it** | `docker compose up --build --wait` → http://localhost:8080 |
 
@@ -94,8 +94,8 @@ npm ci && npm start               # http://localhost:4200 (proxies /api to :8000
 ## Tests
 
 ```bash
-cd backend && pytest -q           # 159 API tests (+3 concurrency tests on Postgres)
-cd frontend && npm test           # 138 Angular unit tests (Vitest, run in UTC)
+cd backend && pytest -q           # 197 API tests (+3 concurrency tests on Postgres)
+cd frontend && npm test           # 139 Angular unit tests (Vitest, run in UTC)
 ```
 
 ```bash

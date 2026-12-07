@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import re
 import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -12,9 +13,9 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from rest_framework.exceptions import NotFound
 
-from banking.iban import is_valid_uae_iban, normalise
+from banking.iban import NOVABANK_BANK_CODE, is_valid_uae_iban, normalise
 from banking.models import Account, Transaction
-from payments import otp, rules
+from payments import iso20022, otp, rules
 from payments.errors import TransferRejected
 from payments.models import Beneficiary, Transfer
 
@@ -130,7 +131,7 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
     if from_account is None:
         raise NotFound("Account not found.")
 
-    beneficiary = None
+    beneficiary, no_such_account = None, False
     if data.get("to_account"):
         to_account = Account.objects.filter(owner=user, pk=data["to_account"]).first()
         if to_account is None:
@@ -144,6 +145,8 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
             raise TransferRejected("beneficiary_not_active", "Confirm this beneficiary with the OTP first.")
         to_account = Account.objects.filter(iban=beneficiary.iban).first()  # a NovaBank customer?
         kind = Transfer.Kind.INTERNAL if to_account else Transfer.Kind.LOCAL
+        # A NovaBank IBAN with no account behind it isn't another bank: refused below, like a frozen one.
+        no_such_account = to_account is None and beneficiary.iban[4:7] == NOVABANK_BANK_CODE
         creditor_name, creditor_iban = beneficiary.name, beneficiary.iban
 
     # Lock both accounts in id order (a fixed order prevents deadlocks), then re-read their balances.
@@ -156,7 +159,7 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
         raise TransferRejected("same_account", "Choose two different accounts.")
     if from_account.status != Account.Status.ACTIVE:
         raise TransferRejected("account_frozen", "This account is frozen. Please contact the bank.")
-    if to_account and to_account.status != Account.Status.ACTIVE:
+    if no_such_account or (to_account and to_account.status != Account.Status.ACTIVE):
         raise TransferRejected("destination_unavailable", "The destination account can't receive payments.")
     if from_account.balance < amount:
         raise TransferRejected("insufficient_funds", "Not enough money in this account.")
@@ -168,7 +171,9 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
                 f"This would exceed your daily limit. You can send AED {remaining:,.2f} more today.",
             )
     if beneficiary and rules.in_cooling_off(beneficiary, now):
-        remaining = rules.new_beneficiary_limit() - rules.sent_to_new_beneficiary(beneficiary)
+        remaining = rules.new_beneficiary_limit() - rules.sent_to_iban_in_last_24_hours(
+            user, beneficiary.iban, now
+        )
         if amount > remaining:
             raise TransferRejected(
                 "new_beneficiary_limit",
@@ -206,7 +211,7 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
             reference=f"{reference}C",
             created_at=now,
         )
-    return Transfer.objects.create(
+    transfer = Transfer(
         owner=user,
         reference=reference,
         kind=kind,
@@ -224,3 +229,18 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
         credit=credit,
         created_at=now,
     )
+    if kind == Transfer.Kind.LOCAL:
+        # Last guard: a payment to another bank must have a valid message, or no money moves. Raising here
+        # rolls back the debit above. The input checks should make this rare: an old payee saved with
+        # details the message can't carry is what is left.
+        if errors := iso20022.validate(iso20022.build_pacs008(transfer)):
+            # Schema errors quote the failing value (an IBAN, a name): keep it out of the log.
+            reasons = "; ".join(re.sub(r"The value '[^']*'", "The value", error) for error in errors)
+            logger.warning("payment %s refused, invalid pacs.008: %s", reference, reasons)
+            raise TransferRejected(
+                "payment_message_invalid",
+                "We can't send this payment with these details. Nothing was taken. "
+                "Remove this payee and add it again.",
+            )
+    transfer.save()
+    return transfer

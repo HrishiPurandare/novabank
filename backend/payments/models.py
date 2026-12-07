@@ -5,6 +5,7 @@ from django.db import models
 from django.utils import timezone
 
 from banking.models import Account, Transaction
+from core.text import validate_single_line
 
 
 class Beneficiary(models.Model):
@@ -18,9 +19,9 @@ class Beneficiary(models.Model):
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="beneficiaries"
     )
-    name = models.CharField(max_length=140)
+    name = models.CharField(max_length=140, validators=[validate_single_line])
     iban = models.CharField(max_length=23)
-    nickname = models.CharField(max_length=40, blank=True)
+    nickname = models.CharField(max_length=40, blank=True, validators=[validate_single_line])
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     created_at = models.DateTimeField(default=timezone.now)
     activated_at = models.DateTimeField(

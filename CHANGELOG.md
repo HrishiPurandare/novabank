@@ -2,13 +2,22 @@
 
 All notable changes to NovaBank. Dates are when the work was done.
 
-## [Unreleased]
+## [1.2.3] - 2026-12-07
 
 ### Fixed
 - **A long remark no longer breaks a payment on Postgres (D-1).** The statement line is `Transfer to <payee>: <remark>`, and both may be 140 characters, but the line was stored in 140. On Postgres a remark of 116 characters to an 11-character payee gave a 500 (seen before the fix); SQLite doesn't enforce the length, so tests there never noticed. Statement text is now up to 320 characters and the counterparty up to 150, the longest customer name (migration `banking/0002`). The same 140 limit on a transfer's creditor name broke own-account transfers for customers with names of 141 to 150 characters; it is now 150 too (`payments/0002`, found in review). Both migrations only widen columns; rolling them back would need longer texts cut first. New tests check the remark at 115, 116 and 140, the longest name with the longest remark, a 150-character customer name both ways, and that every saved value fits its column on both databases.
 - **An IBAN typed in Arabic-Indic digits is refused (D-3).** `\d` accepts any Unicode digit, so the same IBAN could be saved twice, once in each script. The rule is now `AE` + 21 digits 0-9.
+- **Text a payment message can't carry is refused (D-2).** Remarks, payee names and nicknames, and new customers' names refuse control characters (tab and line breaks too), invisible format characters such as right-to-left overrides and zero-width spaces, private-use and unassigned code points, and line separators: "Use letters, numbers and punctuation only, on one line." A U+0001 in a remark was accepted, and the payment's message could then not be built: `GET …/pacs008/` gave a 500. The zero-width joiner and non-joiner stay allowed, because Arabic and Persian need them. A line break at the end is trimmed, not refused. One rule for all of them, `core/text.py`; the migrations only record the validators.
+- **New customers' names are at most 140 characters**, the length of a name in a payment message. Older names up to 150 still pay: the message cuts them to 140.
+- **The AED 10,000 limit for a new payee follows the IBAN, not the payee record (D-4).** Deleting a payee and adding it again gave a fresh AED 10,000. The limit now counts everything sent to that IBAN in the last 24 hours, through any payee record.
+- **A NovaBank IBAN with no account behind it is refused (D-5)**, with the same code and text as a frozen account (`destination_unavailable`), so the answer doesn't tell which one it is. Before, it was sent to "another bank" as a LOCAL payment that could never arrive.
+- **No money moves for a payment to another bank whose message would fail the schema.** The message is built and validated before the transfer is saved; if it fails, the debit is rolled back and the customer reads `payment_message_invalid`. The only known cause is a payee saved before this release with Arabic-Indic digits. The log names the payment and the schema errors, without the failing value (an IBAN or a name).
+- Names and remarks saved before this release lose characters XML can't carry when the message is built, and an empty remark is left out instead of giving an invalid `<Ustrd>`.
+- The transfer page shows the bank's message for the remarks field.
 
-Found by the BA's requirements review on 2026-12-02; slice 1 of the 4-16 Dec plan.
+Known and accepted: a customer can still tell an active NovaBank account from a missing or frozen one (an amount too large gets `insufficient_funds` from an active one), but only for an IBAN they already know; account numbers are random.
+
+Found by the BA's requirements review on 2026-12-02; slices 1 and 2 of the 4-16 Dec plan. Code review and a security review added the format-character rule, the log redaction and the empty-remark case.
 
 ## [1.2.2] - 2026-11-30
 

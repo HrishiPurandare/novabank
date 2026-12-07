@@ -3,6 +3,8 @@ from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 from django.utils import timezone
 
+from core.text import validate_single_line
+
 
 class UserManager(BaseUserManager):
     use_in_migrations = True
@@ -24,7 +26,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     """A bank customer (or staff member). Logs in with email, not a username."""
 
     email = models.EmailField(unique=True)
-    full_name = models.CharField(max_length=150)
+    # 150 in the database (older customers); 140 for new sign-ups, the length a payment message carries.
+    full_name = models.CharField(max_length=150, validators=[validate_single_line])
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now)

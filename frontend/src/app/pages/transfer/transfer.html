@@ -98,7 +98,7 @@
             data-testid="transfer-error"
             [attr.data-error-code]="p.code"
           >
-            {{ p.fields['amount'] || p.message }}
+            {{ p.fields['amount'] || p.fields['remarks'] || p.message }}
           </p>
         }
         <p class="hint">

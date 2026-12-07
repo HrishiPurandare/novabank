@@ -18,6 +18,7 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ["email", "full_name", "password"]
+        extra_kwargs = {"full_name": {"max_length": 140}}  # ISO 20022 names are Max140Text
 
     def validate_email(self, value: str) -> str:
         # Case-insensitive uniqueness: Sam@x.com and sam@x.com are the same customer.

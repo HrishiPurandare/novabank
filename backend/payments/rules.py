@@ -1,7 +1,8 @@
 """Transfer limits from NovaBank's published policy (the text the NovaAsk chatbot answers from):
 
 - "The default daily limit ... is AED 50,000 per customer, across all accounts."
-- "Transfers to a newly added beneficiary are limited to AED 10,000 during the first 24 hours."
+- "Transfers to a newly added beneficiary are limited to AED 10,000 during the first 24 hours after the
+  beneficiary is confirmed with the OTP." Counted per IBAN, so re-adding a payee resets nothing.
 - "Customers can add up to 100 beneficiaries."
 
 Pure functions over a `now` argument, so every boundary can be tested without waiting or mocking the clock.
@@ -51,10 +52,18 @@ def in_cooling_off(beneficiary, now: datetime) -> bool:
     return beneficiary.activated_at is not None and now < beneficiary.activated_at + timedelta(hours=hours)
 
 
-def sent_to_new_beneficiary(beneficiary) -> Decimal:
+def sent_to_iban_in_last_24_hours(user, iban: str, now: datetime) -> Decimal:
+    """What the customer sent to this IBAN in the last 24 hours, through any payee record.
+
+    Counted by IBAN, not by payee, so deleting a payee and adding it again starts nothing afresh.
+    No upper bound, for the same reason as `sent_today`.
+    """
     from payments.models import Transfer
 
-    total = Transfer.objects.filter(
-        beneficiary=beneficiary, created_at__gte=beneficiary.activated_at
-    ).aggregate(total=Sum("amount"))["total"]
+    hours = settings.NOVABANK["NEW_BENEFICIARY_HOURS"]
+    total = (
+        Transfer.objects.filter(owner=user, creditor_iban=iban, created_at__gte=now - timedelta(hours=hours))
+        .exclude(kind=Transfer.Kind.OWN)
+        .aggregate(total=Sum("amount"))["total"]
+    )
     return total or Decimal("0")

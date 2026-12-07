@@ -287,6 +287,19 @@ describe('Transfer page', () => {
     expect(transferRequest().request.headers.get('Idempotency-Key')).toBe('key-2');
   });
 
+  it("shows the bank's message for the remarks field", async () => {
+    await open();
+    await type('transfer-amount', '250');
+    await click('transfer-review');
+    await click('transfer-confirm');
+    transferRequest().flush(
+      { remarks: ['Use letters, numbers and punctuation only, on one line.'] },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await stable();
+    expect(text('transfer-error')).toBe('Use letters, numbers and punctuation only, on one line.');
+  });
+
   it('editing after review makes the next send a new transfer with a new key', async () => {
     await open();
     await type('transfer-amount', '250');

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: NovaBank API
-  version: 1.2.2
+  version: 1.2.3
   description: Fictional banking API used as the system under test for a test-automation
     portfolio.
 paths:
@@ -744,7 +744,7 @@ components:
         full_name:
           type: string
           minLength: 1
-          maxLength: 150
+          maxLength: 140
         password:
           type: string
           writeOnly: true

@@ -3,6 +3,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from banking.iban import format_iban
+from core.text import validate_single_line
 from payments.models import Beneficiary, Transfer
 
 
@@ -29,7 +30,9 @@ class TransferRequestSerializer(serializers.Serializer):
     to_account = serializers.IntegerField(required=False, help_text="One of your own accounts")
     beneficiary = serializers.IntegerField(required=False, help_text="A confirmed beneficiary")
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
-    remarks = serializers.CharField(max_length=140, required=False, allow_blank=True)
+    remarks = serializers.CharField(
+        max_length=140, required=False, allow_blank=True, validators=[validate_single_line]
+    )
 
     def validate(self, attrs):
         if bool(attrs.get("to_account")) == bool(attrs.get("beneficiary")):
