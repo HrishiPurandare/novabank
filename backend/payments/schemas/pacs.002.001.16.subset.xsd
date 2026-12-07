@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  NovaBank: SUBSET of ISO 20022 pacs.002.001.16 (FI to FI Payment Status Report).
+
+  Written for this project and checked on 2026-12-07 against the official pacs.002.001.16 schema from
+  iso20022.org: same namespace, same element names, same order and the same data-type rules for the
+  elements NovaBank reads. It is NOT the official schema file. Optional elements NovaBank never reads are
+  left out, so a message valid here only uses real elements in the real order. Two restrictions are
+  NovaBank's own: exactly one TxInfAndSts (the base allows 0..*), and OrgnlUETR and TxSts are required
+  (0..1 in the base). The reason is a code only (Cd), not the proprietary choice (Prtry). Status and
+  reason codes are 4 upper-case letters or digits, as every code in the external code sets is (the base
+  allows any 1 to 4 characters, so " RJC" or "rjct" would pass). GrpHdr/MsgId is printable ASCII
+  without spaces, so "M1" and "M1 " can't be two different messages.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16"
+           targetNamespace="urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16"
+           elementFormDefault="qualified">
+
+  <xs:element name="Document" type="Document"/>
+
+  <xs:complexType name="Document">
+    <xs:sequence>
+      <xs:element name="FIToFIPmtStsRpt" type="FIToFIPaymentStatusReportV16"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="FIToFIPaymentStatusReportV16">
+    <xs:sequence>
+      <xs:element name="GrpHdr" type="GroupHeader120"/>
+      <xs:element name="OrgnlGrpInfAndSts" type="OriginalGroupHeader22" minOccurs="0"/>
+      <xs:element name="TxInfAndSts" type="PaymentTransaction177"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="GroupHeader120">
+    <xs:sequence>
+      <xs:element name="MsgId" type="NovaBankMsgId"/>
+      <xs:element name="CreDtTm" type="ISODateTime"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="OriginalGroupHeader22">
+    <xs:sequence>
+      <xs:element name="OrgnlMsgId" type="Max35Text"/>
+      <xs:element name="OrgnlMsgNmId" type="Max35Text"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="PaymentTransaction177">
+    <xs:sequence>
+      <xs:element name="OrgnlEndToEndId" type="Max35Text" minOccurs="0"/>
+      <xs:element name="OrgnlUETR" type="UUIDv4Identifier"/>
+      <xs:element name="TxSts" type="ExternalPaymentTransactionStatus1Code"/>
+      <xs:element name="StsRsnInf" type="StatusReasonInformation14" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="StatusReasonInformation14">
+    <xs:sequence>
+      <xs:element name="Rsn" type="StatusReason6Choice" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="StatusReason6Choice">
+    <xs:choice>
+      <xs:element name="Cd" type="ExternalStatusReason1Code"/>
+    </xs:choice>
+  </xs:complexType>
+
+  <xs:simpleType name="Max35Text">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+      <xs:maxLength value="35"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="NovaBankMsgId">
+    <xs:restriction base="Max35Text">
+      <xs:pattern value="[!-~]{1,35}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="ISODateTime">
+    <xs:restriction base="xs:dateTime"/>
+  </xs:simpleType>
+
+  <xs:simpleType name="UUIDv4Identifier">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="ExternalPaymentTransactionStatus1Code">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+      <xs:maxLength value="4"/>
+      <xs:pattern value="[A-Z0-9]{4}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="ExternalStatusReason1Code">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+      <xs:maxLength value="4"/>
+      <xs:pattern value="[A-Z0-9]{4}"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>

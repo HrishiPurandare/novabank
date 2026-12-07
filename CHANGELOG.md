@@ -2,6 +2,16 @@
 
 All notable changes to NovaBank. Dates are when the work was done.
 
+## [Unreleased]
+
+### Added
+- **The bank keeps the exact pacs.008 it sent.** Every payment to another bank stores its message bytes, with a SHA-256, in a new `NetworkMessage` table, in the same database transaction as the payment. `GET /api/transfers/{id}/pacs008/` returns those bytes, so editing a name or IBAN later no longer changes the message shown; payments made before this release are still built when asked for.
+- **Each payment to another bank keeps its settlement date** (`settlement_date`), fixed when it is sent. A data migration (`payments/0005`) gives earlier payments the date their message already carried, from a frozen copy of the cut-off rule.
+- **A reader for the other bank's answer, ISO 20022 `pacs.002.001.16`** (`parse_pacs002`), and a builder for tests and the coming simulated bank (`build_pacs002`). It reads bytes only, refuses anything over 64 KB before parsing, any DOCTYPE, any message the subset schema rejects (exactly one transaction, UETR and status required; codes are 4 upper-case letters or digits; the message id is printable ASCII without spaces), a creation time Python can't hold or without a time zone, and a rejection without a reason code. Refusals don't repeat the value sent. Comments and processing instructions are dropped while parsing, so the schema and the code read the same status. The subset schema was checked against the official pacs.002.001.16 file from iso20022.org; messages built here are valid against both.
+- Ready for rejections, applied in the next slice: payment status `REJECTED`, statement category `REFUND`, and `reason_code`, `rejection_cause`, `refund` and `status_changed_at` on payments. The database refuses a rejected payment without its refund line and a known cause, a rejected payment that never went to another bank, a refund that is the payment's own debit or credit, an unknown status, and a refund or cause on any other payment. An incoming message id is stored once per direction; a refused message never blocks its corrected copy.
+
+Slice 3 of the 4-16 Dec plan (F2a). Migrations `banking/0003`, `payments/0004` and `0005` were run on a Postgres volume filled by 1.2.3, and 1.2.3 still runs on the new schema (every new column is nullable or has a database default), so a rollback of the code alone is safe. After such a rollback, 1.2.3's `seed --reset` fails on payments with stored messages: delete those messages first.
+
 ## [1.2.3] - 2026-12-07
 
 ### Fixed

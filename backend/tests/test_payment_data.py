@@ -110,9 +110,9 @@ def test_an_older_payee_name_with_a_control_character_still_pays_with_a_valid_me
 
 
 def test_an_older_remark_of_only_a_control_character_leaves_the_remittance_out(auth_api, current, payee):
-    transfer = send(auth_api, current, payee(), remarks="rent").json()
-    Transfer.objects.update(remarks="\x01")  # saved before 1.2.3
-    xml = auth_api.get(f"{URL}{transfer['id']}/pacs008/").content
+    send(auth_api, current, payee(), remarks="rent")
+    Transfer.objects.update(remarks="\x01")  # saved before 1.2.3, so its message is built when asked for
+    xml = build_pacs008(Transfer.objects.get())
     assert validate(xml) == [] and b"RmtInf" not in xml
 
 

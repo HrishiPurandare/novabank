@@ -183,16 +183,18 @@ def seed(*, seed_value: int = 42, today: date | None = None, days: int = 90) -> 
 def reset() -> None:
     """Remove the demo customers and everything they own (only theirs).
 
-    Order matters: transfers protect their transactions and accounts, so they go first.
+    Order matters: messages protect their transfers, and transfers their transactions and accounts.
     """
     from django.db.models import Q
 
-    from payments.models import Beneficiary, Transfer
+    from payments.models import Beneficiary, NetworkMessage, Transfer
 
     emails = [c.email for c in CUSTOMERS]
-    Transfer.objects.filter(
+    transfers = Transfer.objects.filter(
         Q(owner__email__in=emails) | Q(to_account__owner__email__in=emails)  # incl. payments TO demo accounts
-    ).delete()
+    )
+    NetworkMessage.objects.filter(transfer__in=transfers).delete()  # messages protect their payments
+    transfers.delete()
     Beneficiary.objects.filter(owner__email__in=emails).delete()
     Transaction.objects.filter(account__owner__email__in=emails).delete()
     Account.objects.filter(owner__email__in=emails).delete()

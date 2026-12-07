@@ -116,8 +116,9 @@ class TransferPacs008(APIView):
             raise TransferRejected(
                 "not_a_network_payment", "Only transfers to other banks have a pacs.008 message.", 409
             )
-        response = HttpResponse(
-            iso20022.build_pacs008(transfer), content_type="application/xml; charset=utf-8"
-        )
+        # The bytes sent; payments made before 1.3.0 have none stored and are built again.
+        sent = transfer.network_messages.filter(direction="OUT", kind="pacs.008").first()
+        body = bytes(sent.body) if sent else iso20022.build_pacs008(transfer)
+        response = HttpResponse(body, content_type="application/xml; charset=utf-8")
         response["Content-Disposition"] = f'inline; filename="pacs008-{transfer.reference}.xml"'
         return response

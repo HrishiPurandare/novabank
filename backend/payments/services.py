@@ -3,7 +3,6 @@
 import hashlib
 import json
 import logging
-import re
 import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -17,7 +16,7 @@ from banking.iban import NOVABANK_BANK_CODE, is_valid_uae_iban, normalise
 from banking.models import Account, Transaction
 from payments import iso20022, otp, rules
 from payments.errors import TransferRejected
-from payments.models import Beneficiary, Transfer
+from payments.models import Beneficiary, NetworkMessage, Transfer
 
 logger = logging.getLogger(__name__)
 
@@ -228,14 +227,16 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
         debit=debit,
         credit=credit,
         created_at=now,
+        status_changed_at=now,
+        settlement_date=iso20022.settlement_date(now) if kind == Transfer.Kind.LOCAL else None,
     )
     if kind == Transfer.Kind.LOCAL:
         # Last guard: a payment to another bank must have a valid message, or no money moves. Raising here
         # rolls back the debit above. The input checks should make this rare: an old payee saved with
         # details the message can't carry is what is left.
-        if errors := iso20022.validate(iso20022.build_pacs008(transfer)):
-            # Schema errors quote the failing value (an IBAN, a name): keep it out of the log.
-            reasons = "; ".join(re.sub(r"The value '[^']*'", "The value", error) for error in errors)
+        message = iso20022.build_pacs008(transfer)
+        if errors := iso20022.validate(message):
+            reasons = "; ".join(iso20022.without_values(error) for error in errors)  # no IBAN in the log
             logger.warning("payment %s refused, invalid pacs.008: %s", reference, reasons)
             raise TransferRejected(
                 "payment_message_invalid",
@@ -243,4 +244,17 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
                 "Remove this payee and add it again.",
             )
     transfer.save()
+    if kind == Transfer.Kind.LOCAL:
+        # The exact bytes sent, in the payment's own database transaction: what the other bank answers
+        # about, even if a name or IBAN is edited later.
+        NetworkMessage.objects.create(
+            direction=NetworkMessage.Direction.OUT,
+            kind=NetworkMessage.Kind.PACS008,
+            msg_id=f"MSG-{reference}",
+            body=message,
+            sha256=hashlib.sha256(message).hexdigest(),
+            transfer=transfer,
+            outcome=NetworkMessage.Outcome.SENT,
+            created_at=now,
+        )
     return transfer

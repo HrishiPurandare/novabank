@@ -64,6 +64,7 @@ paths:
           - CARD
           - FEE
           - INTEREST
+          - REFUND
           - SALARY
           - TRANSFER_IN
           - TRANSFER_OUT
@@ -76,6 +77,7 @@ paths:
           * `ATM` - Atm
           * `FEE` - Fee
           * `INTEREST` - Interest
+          * `REFUND` - Refund
       - in: query
         name: date_from
         schema:
@@ -594,6 +596,7 @@ components:
       - ATM
       - FEE
       - INTEREST
+      - REFUND
       type: string
       description: |-
         * `SALARY` - Salary
@@ -604,6 +607,7 @@ components:
         * `ATM` - Atm
         * `FEE` - Fee
         * `INTEREST` - Interest
+        * `REFUND` - Refund
     ConfirmRequest:
       type: object
       properties:
@@ -938,10 +942,12 @@ components:
       enum:
       - COMPLETED
       - PENDING
+      - REJECTED
       type: string
       description: |-
         * `COMPLETED` - Completed
         * `PENDING` - Pending
+        * `REJECTED` - Rejected
     TypeEnum:
       enum:
       - CURRENT

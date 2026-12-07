@@ -49,6 +49,7 @@ class Transaction(models.Model):
         ATM = "ATM"
         FEE = "FEE"
         INTEREST = "INTEREST"
+        REFUND = "REFUND"  # money back from a payment the other bank rejected
 
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="transactions")
     direction = models.CharField(max_length=6, choices=Direction.choices)
