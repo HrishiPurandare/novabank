@@ -3,6 +3,7 @@
 - "The default daily limit ... is AED 50,000 per customer, across all accounts."
 - "Transfers to a newly added beneficiary are limited to AED 10,000 during the first 24 hours after the
   beneficiary is confirmed with the OTP." Counted per IBAN, so re-adding a payee resets nothing.
+- A payment the other bank rejected counts towards neither: the money came back (approved 2026-12-03, Q1).
 - "Customers can add up to 100 beneficiaries."
 
 Pure functions over a `now` argument, so every boundary can be tested without waiting or mocking the clock.
@@ -42,6 +43,7 @@ def sent_today(user, now: datetime) -> Decimal:
         # (Found by test_two_accounts_cannot_both_slip_under_the_daily_limit on Postgres.)
         Transfer.objects.filter(owner=user, created_at__gte=start_of_day(now))
         .exclude(kind=Transfer.Kind.OWN)
+        .exclude(status=Transfer.Status.REJECTED)  # its money came back, so the allowance does too
         .aggregate(total=Sum("amount"))["total"]
     )
     return total or Decimal("0")
@@ -64,6 +66,7 @@ def sent_to_iban_in_last_24_hours(user, iban: str, now: datetime) -> Decimal:
     total = (
         Transfer.objects.filter(owner=user, creditor_iban=iban, created_at__gte=now - timedelta(hours=hours))
         .exclude(kind=Transfer.Kind.OWN)
+        .exclude(status=Transfer.Status.REJECTED)
         .aggregate(total=Sum("amount"))["total"]
     )
     return total or Decimal("0")
