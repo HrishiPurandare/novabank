@@ -21,6 +21,9 @@ class RegisterSerializer(serializers.ModelSerializer):
         extra_kwargs = {"full_name": {"max_length": 140}}  # ISO 20022 names are Max140Text
 
     def validate_email(self, value: str) -> str:
+        # The bank's own addresses (the operator) can't be taken by a customer.
+        if value.lower().endswith("@novabank.example"):
+            raise serializers.ValidationError("This address belongs to the bank. Use your own email.")
         # Case-insensitive uniqueness: Sam@x.com and sam@x.com are the same customer.
         if User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError("An account with this email already exists.")

@@ -153,6 +153,16 @@ def test_a_repeated_message_is_200_duplicate(operator, pay):
     assert response.status_code == 200 and response.json()["outcome"] == "duplicate"
 
 
+def test_a_repeated_flagged_message_keeps_its_first_answer(operator, pay):
+    transfer = pay()
+    deliver(operator, answer(transfer, "ACSC"))
+    contradiction = answer(transfer, "RJCT", "AC04")
+    deliver(operator, contradiction)
+    response = deliver(operator, contradiction)
+    assert response.status_code == 409
+    assert response.json()["outcome"] == "duplicate" and response.json()["code"] == "contradicts_final_status"
+
+
 @pytest.mark.parametrize("case", ["unknown-payment", "invalid"])
 def test_refused_answers_are_400(operator, pay, case):
     transfer = pay()
@@ -174,6 +184,7 @@ def test_over_64_kb_is_413_before_the_body_is_read(operator, pay):
     assert response.status_code == 413 and response.json()["code"] == "too_large"
     stored = NetworkMessage.objects.get(direction="IN")
     assert stored.outcome == "REFUSED" and bytes(stored.body) == b""
+    assert stored.detail.startswith("too_large: Content-Length")  # refused on the header, not the parser
     assert Transfer.objects.get().status == "PENDING"
 
 
@@ -253,7 +264,7 @@ def test_without_a_password_there_is_no_operator(db, monkeypatch):
 
 def test_the_operator_may_deliver_and_view_and_nothing_more(operator):
     staff = get_user_model().objects.get(email="operator@novabank.example")
-    assert staff.is_staff and staff.is_active and not staff.is_superuser
+    assert staff.is_active and not staff.is_staff and not staff.is_superuser
     assert staff.get_all_permissions() == {
         "payments.deliver_pacs002",
         "payments.view_transfer",
@@ -267,11 +278,64 @@ def test_removing_the_password_closes_the_operator_account(operator, monkeypatch
     assert not get_user_model().objects.get(email="operator@novabank.example").is_active
 
 
-def test_a_customer_is_never_turned_into_the_operator(db, monkeypatch, make_user):
-    make_user(email="operator@novabank.example")
+def test_a_customer_is_never_turned_into_the_operator_and_the_bank_still_starts(db, monkeypatch, make_user):
+    customer = make_user(email="operator@novabank.example")  # registered before the address was reserved
     monkeypatch.setenv("NOVABANK_OPERATOR_PASSWORD", "Ops-Desk-2026-long-enough")
-    with pytest.raises(CommandError):
-        call_command("create_operator")
+    call_command("create_operator")  # no error: the entrypoint must not stop the API over this
+    customer.refresh_from_db()
+    assert not customer.has_perm("payments.deliver_pacs002") and not customer.is_staff
+    assert customer.check_password("Corr3ct-Horse-Battery")
+
+
+def test_nobody_can_register_with_the_banks_own_domain(api, db):
+    body = {
+        "email": "Operator@NovaBank.Example",
+        "full_name": "Not Staff",
+        "password": "Corr3ct-Horse-Battery",
+    }
+    response = api.post("/api/auth/register/", body, format="json")
+    assert response.status_code == 400 and "email" in response.json()
+
+
+def test_the_operator_cannot_use_the_admin_site(operator):
+    staff = get_user_model().objects.get(email="operator@novabank.example")
+    assert not staff.is_staff  # the endpoint checks the permission; the admin login has no rate limit
+
+
+def test_a_new_operator_password_ends_old_sessions(db, monkeypatch, api):
+    monkeypatch.setenv("NOVABANK_OPERATOR_PASSWORD", "Ops-Desk-2026-long-enough")
+    call_command("create_operator")
+    login = {"email": "operator@novabank.example", "password": "Ops-Desk-2026-long-enough"}
+    tokens = api.post("/api/auth/login/", login, format="json").json()
+    monkeypatch.setenv("NOVABANK_OPERATOR_PASSWORD", "Another-Ops-Desk-2026")
+    call_command("create_operator")
+    old = APIClient()
+    old.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+    assert deliver(old, b"<x/>").status_code == 401
+    assert api.post("/api/auth/refresh/", {"refresh": tokens["refresh"]}, format="json").status_code == 401
+
+
+def test_switching_the_operator_off_and_on_again_does_not_bring_old_sessions_back(db, monkeypatch, api):
+    monkeypatch.setenv("NOVABANK_OPERATOR_PASSWORD", "Ops-Desk-2026-long-enough")
+    call_command("create_operator")
+    login = {"email": "operator@novabank.example", "password": "Ops-Desk-2026-long-enough"}
+    stolen = api.post("/api/auth/login/", login, format="json").json()["refresh"]
+    monkeypatch.setenv("NOVABANK_OPERATOR_PASSWORD", "")
+    call_command("create_operator")
+    monkeypatch.setenv("NOVABANK_OPERATOR_PASSWORD", "Ops-Desk-2026-long-enough")  # the same password again
+    call_command("create_operator")
+    assert api.post("/api/auth/refresh/", {"refresh": stolen}, format="json").status_code == 401
+
+
+@pytest.mark.parametrize("length", ["\u00b2", "1e3", "-1", ""])
+def test_a_strange_content_length_is_refused_not_a_500(operator, length):
+    response = operator.generic("POST", URL, b"<x/>", content_type="application/xml", CONTENT_LENGTH=length)
+    assert response.status_code in {400, 413}
+
+
+@pytest.mark.parametrize("content_type", ["application/xml; charset=utf-8", "Application/XML"])
+def test_xml_with_a_charset_or_in_capitals_is_accepted(operator, pay, content_type):
+    assert deliver(operator, answer(pay(), "ACSC"), content_type=content_type).status_code == 200
 
 
 def test_a_weak_operator_password_is_refused(db, monkeypatch):

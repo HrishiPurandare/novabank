@@ -106,6 +106,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_RATES": {"auth": os.getenv("AUTH_THROTTLE_RATE", "10/min")},
+    # How many proxies in front of the API add to X-Forwarded-For (nginx in Docker Compose: 1). With 0, the
+    # header is ignored: a client-made one would otherwise give every login attempt a fresh limit. Behind
+    # another proxy or load balancer, raise it and set nginx's real_ip to match, or all share one limit.
+    "NUM_PROXIES": int(os.getenv("NOVABANK_TRUSTED_PROXIES", "0")),
 }
 
 SIMPLE_JWT = {
@@ -115,6 +119,8 @@ SIMPLE_JWT = {
     # Without this, rotation is cosmetic: the old refresh token would keep working.
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
+    # Tokens carry a hash of the password, so a new password ends every session made with the old one.
+    "CHECK_REVOKE_TOKEN": True,
 }
 
 SPECTACULAR_SETTINGS = {

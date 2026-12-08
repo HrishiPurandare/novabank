@@ -37,6 +37,7 @@ services:
       AUTH_THROTTLE_RATE: ${AUTH_THROTTLE_RATE:-10/min}
       NOVABANK_ALLOW_SEED: "true" # demo data with DEBUG off: allowed here, and only here
       NOVABANK_SEED_ON_START: "true"
+      NOVABANK_TRUSTED_PROXIES: "1" # nginx sets X-Forwarded-For to the real client address
       NOVABANK_SIMULATOR: "true" # `simulate_other_bank` answers payments as the other bank would (demo only)
       NOVABANK_OPERATOR_PASSWORD: ${NOVABANK_OPERATOR_PASSWORD:-} # empty: no operator, the endpoint is closed
     depends_on:

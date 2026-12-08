@@ -141,3 +141,26 @@ def test_an_old_refresh_token_stops_working_after_rotation(api, user):
     assert api.post(REFRESH, {"refresh": old}, format="json").status_code == 200
     # A stolen refresh token that was already used can't be replayed.
     assert api.post(REFRESH, {"refresh": old}, format="json").status_code == 401
+
+
+def test_a_forged_forwarded_for_header_does_not_reset_the_login_limit(api, db, settings):
+    """With no trusted proxy (the default) the header is ignored; behind nginx (NOVABANK_TRUSTED_PROXIES=1)
+    nginx replaces it with the real address. Either way a client-made one must not give a fresh limit."""
+    body = {"email": "nobody@example.com", "password": "wrong-password-1"}
+    codes = [
+        api.post("/api/auth/login/", body, format="json", HTTP_X_FORWARDED_FOR=f"10.0.0.{n}").status_code
+        for n in range(12)
+    ]
+    assert 429 in codes
+
+
+def test_behind_one_proxy_only_the_address_it_adds_counts(api, db, settings):
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
+    body = {"email": "nobody@example.com", "password": "wrong-password-1"}
+    codes = [
+        api.post(
+            "/api/auth/login/", body, format="json", HTTP_X_FORWARDED_FOR=f"10.0.0.{n}, 172.18.0.1"
+        ).status_code
+        for n in range(12)
+    ]
+    assert 429 in codes

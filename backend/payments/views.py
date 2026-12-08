@@ -1,3 +1,5 @@
+import re
+
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -166,16 +168,18 @@ class Pacs002Delivery(APIView):
     )  # fmt: skip
     def post(self, request):
         now = timezone.now()
-        if request.content_type != "application/xml":
+        if request.content_type.split(";")[0].strip().lower() != "application/xml":
             return Response(
                 {"code": "unsupported_media_type", "detail": "Send the message as application/xml."}, 415
             )
         # Checked before the body is read: Django would otherwise buffer up to 2.5 MB first.
         declared = request.META.get("CONTENT_LENGTH") or "0"
-        if not declared.isdigit() or int(declared) > iso20022.MAX_INBOUND_BYTES:
+        if not re.fullmatch(r"[0-9]{1,9}", declared):  # isdigit() also takes "²", which int() refuses
             result = network.refuse_unread(
-                "too_large", f"Content-Length {declared[:20]}", request.user.email, now
+                "message_invalid", "Content-Length is not a number.", request.user.email, now
             )
+        elif int(declared) > iso20022.MAX_INBOUND_BYTES:
+            result = network.refuse_unread("too_large", f"Content-Length {declared}", request.user.email, now)
         else:
             result = network.receive_pacs002(
                 request.body, received_by=request.user.email, now=now, deliverer_id=request.user.pk
