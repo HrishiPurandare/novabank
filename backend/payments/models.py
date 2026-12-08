@@ -159,11 +159,12 @@ class NetworkMessage(models.Model):
     reason_code = models.CharField(max_length=4, blank=True)  # pacs.002 StsRsnInf/Rsn/Cd
     outcome = models.CharField(max_length=10, choices=Outcome.choices)
     detail = models.TextField(blank=True)  # why it was refused or flagged
-    received_by = models.CharField(max_length=150, blank=True)  # operator email, or "command"
+    received_by = models.CharField(max_length=254, blank=True)  # operator email, or "command:<os user>"
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["-created_at", "-id"]
+        permissions = [("deliver_pacs002", "Can deliver another bank's pacs.002 answer")]
         constraints = [
             # A message id is used once per direction; a refused message never blocks its corrected copy.
             models.UniqueConstraint(

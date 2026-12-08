@@ -173,3 +173,8 @@ def test_only_bytes_are_read():
 def test_a_refusal_does_not_repeat_the_value_sent():
     xml = answer().replace(b"<TxSts>ACSC</TxSts>", b"<TxSts>zq9w</TxSts>")
     assert "zq9w" not in refused(xml).detail
+
+
+def test_a_refusal_does_not_repeat_a_bad_date_either():
+    xml = answer().replace(b"2026-12-07T11:00:00+04:00", b"AE070331234567890123456")
+    assert "AE070331234567890123456" not in refused(xml).detail

@@ -11,9 +11,11 @@ import pytest
 from django.db import connection, connections
 from django.utils import timezone
 
-from payments import services
+from banking.models import Transaction
+from payments import network, services
 from payments.errors import TransferRejected
-from payments.models import Beneficiary, Transfer
+from payments.iso20022 import build_pacs002
+from payments.models import Beneficiary, NetworkMessage, Transfer
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),  # real commits, so other connections can see them
@@ -95,3 +97,86 @@ def test_the_same_request_sent_five_times_at_once_pays_once(user, make_account):
     assert Transfer.objects.count() == 1
     source.refresh_from_db()
     assert source.balance == Decimal("900.00")
+
+
+# ---------- the other bank's answer (F2c) ----------
+
+
+@pytest.fixture
+def sent(user, make_account):
+    """A payment of AED 250.00 to another bank, from an account that keeps AED 750.00."""
+    account = make_account(user, balance="1000.00")
+    payee = Beneficiary.objects.create(
+        owner=user, name="Fatima Noor", iban="AE070331234567890123456", status="ACTIVE",
+        activated_at=timezone.now() - timedelta(days=3),
+    )  # fmt: skip
+    data = {"from_account": account.id, "beneficiary": payee.id, "amount": Decimal("250.00")}
+    payment, _ = services.create_transfer(user, data, idempotency_key="sent", now=timezone.now())
+    return payment, account, payee
+
+
+def receive(xml):
+    return lambda: network.receive_pacs002(xml, received_by="test", now=timezone.now())
+
+
+def answer(payment, status, reason="", msg_id=None):
+    msg_id = msg_id or f"OTHR-{status}-{reason}"
+    return build_pacs002(payment, msg_id=msg_id, created_at=timezone.now(), status=status, reason=reason)
+
+
+def test_the_same_rejection_delivered_five_times_at_once_refunds_once(sent):
+    payment, account, _ = sent
+    results = run_together([receive(answer(payment, "RJCT", "AC04")) for _ in range(5)])
+    assert sorted(r[1].outcome for r in results) == ["applied"] + ["duplicate"] * 4
+    account.refresh_from_db()
+    assert (
+        account.balance == Decimal("1000.00") and Transaction.objects.filter(category="REFUND").count() == 1
+    )
+    assert NetworkMessage.objects.filter(direction="IN").count() == 1
+
+
+def test_accepted_and_rejected_at_once_exactly_one_wins(sent):
+    payment, account, _ = sent
+    results = run_together([receive(answer(payment, "ACSC")), receive(answer(payment, "RJCT", "AC04"))])
+    assert sorted(r[1].outcome for r in results) == ["applied", "flagged"]
+    payment.refresh_from_db()
+    account.refresh_from_db()
+    refunded = Transaction.objects.filter(category="REFUND").count()
+    assert (payment.status, refunded, account.balance) in [
+        ("COMPLETED", 0, Decimal("750.00")),
+        ("REJECTED", 1, Decimal("1000.00")),
+    ]
+
+
+def test_a_rejection_during_a_payment_from_the_same_account_never_deadlocks(sent, user):
+    payment, account, payee = sent
+    data = {"from_account": account.id, "beneficiary": payee.id, "amount": Decimal("700.00")}
+    results = run_together(
+        [
+            receive(answer(payment, "RJCT", "AC04")),
+            lambda: services.create_transfer(user, data, idempotency_key="during", now=timezone.now()),
+        ]
+    )
+    assert all(r is not None and r[0] == "ok" for r in results), results  # a deadlock would leave None
+    account.refresh_from_db()
+    assert account.balance == Decimal("1000.00") - Decimal("700.00")
+
+
+def test_a_rejection_during_an_incoming_payment_never_deadlocks(sent, make_user, make_account):
+    payment, account, _ = sent
+    omar = make_user(email="omar@example.com")
+    omars = make_account(omar, balance="500.00")
+    to_sara = Beneficiary.objects.create(
+        owner=omar, name="Sara Khan", iban=account.iban, status="ACTIVE",
+        activated_at=timezone.now() - timedelta(days=3),
+    )  # fmt: skip
+    data = {"from_account": omars.id, "beneficiary": to_sara.id, "amount": Decimal("100.00")}
+    results = run_together(
+        [
+            receive(answer(payment, "RJCT", "AC04")),
+            lambda: services.create_transfer(omar, data, idempotency_key="in", now=timezone.now()),
+        ]
+    )
+    assert all(r is not None and r[0] == "ok" for r in results), results
+    account.refresh_from_db()
+    assert account.balance == Decimal("750.00") + Decimal("250.00") + Decimal("100.00")

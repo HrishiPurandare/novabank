@@ -1,9 +1,11 @@
 from decimal import Decimal
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from banking.iban import format_iban
 from core.text import validate_single_line
+from payments import reasons
 from payments.models import Beneficiary, Transfer
 
 
@@ -40,7 +42,19 @@ class TransferRequestSerializer(serializers.Serializer):
         return attrs
 
 
+REJECTIONS = ["account_not_found", "account_closed", "account_blocked", "technical_problem", "not_accepted"]
+
+
 class TransferSerializer(serializers.ModelSerializer):
+    # Never the raw reason code or the cause: RR04 (compliance) must look like any other "not_accepted".
+    rejection = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ChoiceField(choices=REJECTIONS, allow_null=True))
+    def get_rejection(self, transfer) -> str | None:
+        if transfer.status != Transfer.Status.REJECTED:
+            return None
+        return reasons.customer_reason(transfer.rejection_cause, transfer.reason_code)
+
     class Meta:
         model = Transfer
         fields = [
@@ -58,5 +72,8 @@ class TransferSerializer(serializers.ModelSerializer):
             "currency",
             "remarks",
             "created_at",
+            "settlement_date",
+            "status_changed_at",
+            "rejection",
         ]
         read_only_fields = fields

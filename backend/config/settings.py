@@ -135,6 +135,8 @@ NOVABANK = {
     "MAX_BENEFICIARIES": 100,
     "OTP_MINUTES": 5,
     "OTP_MAX_ATTEMPTS": 3,
+    # `simulate_other_bank` can complete or refund any payment: on only where asked (compose, dev, tests).
+    "SIMULATOR": os.getenv("NOVABANK_SIMULATOR", "true" if DEBUG else "false") == "true",
 }
 
 # With DEBUG off, Django's default logging only EMAILS server errors to ADMINS (none here) and prints

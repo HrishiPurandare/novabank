@@ -1,5 +1,7 @@
+import getpass
 import secrets
 
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
@@ -20,6 +22,10 @@ class Command(BaseCommand):
         parser.add_argument("--reason", default="", help="reason code, needed with RJCT (e.g. AC04, AB08)")
 
     def handle(self, *args, **options):
+        if not settings.NOVABANK["SIMULATOR"]:
+            raise CommandError("The simulated bank is off here. Set NOVABANK_SIMULATOR=true to use it.")
+        if options["status"] == "RJCT" and not options["reason"]:
+            raise CommandError("A rejection needs a reason code: --reason AC04, for example.")
         transfer = Transfer.objects.filter(reference=options["reference"]).first()
         if transfer is None:
             raise CommandError(f"No payment with reference {options['reference']}.")
@@ -31,7 +37,7 @@ class Command(BaseCommand):
             status=options["status"],
             reason=options["reason"],
         )
-        result = receive_pacs002(xml, received_by="command", now=now)
+        result = receive_pacs002(xml, received_by=f"command:{getpass.getuser()}"[:254], now=now)
         transfer.refresh_from_db()
         detail = f" ({result.code})" if result.code else ""
         self.stdout.write(f"{transfer.reference}: {result.outcome}{detail}, payment is {transfer.status}")

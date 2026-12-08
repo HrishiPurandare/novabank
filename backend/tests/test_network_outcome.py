@@ -10,7 +10,8 @@ from itertools import count
 from zoneinfo import ZoneInfo
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
+from django.db import IntegrityError
 from django.utils import timezone
 
 from banking.models import Account, Transaction
@@ -385,5 +386,90 @@ def test_the_command_rejects_and_accepts_through_the_same_door(pay, everyday, ca
     rejected.refresh_from_db()
     accepted.refresh_from_db()
     assert (rejected.status, accepted.status) == ("REJECTED", "COMPLETED")
-    assert NetworkMessage.objects.filter(direction="IN", received_by="command").count() == 2
+    assert NetworkMessage.objects.filter(direction="IN", received_by__startswith="command:").count() == 2
     assert "applied" in capsys.readouterr().out
+
+
+# ---------- found in review ----------
+
+
+def test_a_message_id_already_used_for_another_payment_is_refused(pay, everyday):
+    first, second = pay(), pay()
+    deliver(answer(first, "ACSP", msg_id="OTHR-X"))
+    before = balance(everyday)
+    result = deliver(answer(second, "RJCT", "AC04", msg_id="OTHR-X"))
+    second.refresh_from_db()
+    assert (result.outcome, result.code, second.status) == ("refused", "msg_id_reused", "PENDING")
+    assert balance(everyday) == before and not refunds().exists()
+
+
+def test_an_unknown_status_after_a_final_one_is_flagged_and_kept(pay):
+    transfer = pay()
+    deliver(answer(transfer, "ACSC"))
+    result = deliver(answer(transfer, "ZZZZ"))
+    assert (result.outcome, result.code) == ("flagged", "unknown_status")
+    kept = NetworkMessage.objects.get(direction="IN", tx_status="ZZZZ")
+    assert (kept.outcome, kept.detail) == ("FLAGGED", "unknown_status")
+
+
+def test_messages_with_no_effect_are_kept_for_staff(pay):
+    transfer = pay()
+    deliver(answer(transfer, "ZZZZ"))
+    deliver(answer(transfer, "ACSC"))
+    deliver(answer(transfer, "ACSP"))
+    kept = dict(NetworkMessage.objects.filter(direction="IN").values_list("tx_status", "outcome"))
+    assert kept == {"ZZZZ": "FLAGGED", "ACSC": "APPLIED", "ACSP": "NO_EFFECT"}
+
+
+def test_a_flagged_message_sent_again_gets_the_same_answer(pay):
+    transfer = pay()
+    deliver(answer(transfer, "ACSC"))
+    xml = answer(transfer, "RJCT", "AC04")
+    first, again = deliver(xml), deliver(xml)
+    assert (first.code, again.outcome, again.code) == (
+        "contradicts_final_status",
+        "duplicate",
+        "contradicts_final_status",
+    )
+
+
+def test_a_parallel_delivery_that_stored_the_same_id_first_makes_this_one_a_refusal(
+    pay, everyday, monkeypatch
+):
+    """The IntegrityError path: another payment's message took the MsgId between our check and our insert."""
+    first, second = pay(), pay()
+    original_apply = network._apply
+    calls = []
+
+    def apply_after_losing_a_race(xml, report, transfer_id, received_by, now):
+        calls.append(transfer_id)
+        if len(calls) == 1:  # the other delivery committed its row first; our insert then fails
+            NetworkMessage.objects.create(
+                direction="IN", kind="pacs.002", msg_id=report.msg_id, body=b"<other/>", sha256="f" * 64,
+                transfer=first, outcome="NOTED", created_at=now,
+            )  # fmt: skip
+            raise IntegrityError("duplicate key value violates unique constraint")
+        return original_apply(xml, report, transfer_id, received_by, now)
+
+    monkeypatch.setattr(network, "_apply", apply_after_losing_a_race)
+    before = balance(everyday)
+    result = deliver(answer(second, "RJCT", "AC04", msg_id="OTHR-RACE"))
+    second.refresh_from_db()
+    assert (result.outcome, result.code, second.status) == ("refused", "msg_id_reused", "PENDING")
+    assert balance(everyday) == before and not refunds().exists()
+
+
+def test_a_message_for_no_payment_keeps_its_message_id_for_staff(pay):
+    transfer = pay()
+    deliver(answer(transfer, msg_id="OTHR-LOST", **{str(transfer.uetr): str(uuid.uuid4())}))
+    assert NetworkMessage.objects.get(direction="IN").msg_id == "OTHR-LOST"
+
+
+def test_the_simulator_needs_a_reason_to_reject_and_must_be_switched_on(pay, settings):
+    transfer = pay()
+    with pytest.raises(CommandError):
+        call_command("simulate_other_bank", transfer.reference, "--status", "RJCT")
+    settings.NOVABANK = {**settings.NOVABANK, "SIMULATOR": False}
+    with pytest.raises(CommandError):
+        call_command("simulate_other_bank", transfer.reference, "--status", "ACSC")
+    assert not NetworkMessage.objects.filter(direction="IN").exists()

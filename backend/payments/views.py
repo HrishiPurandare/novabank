@@ -3,11 +3,11 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import generics, status
+from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from payments import iso20022, services
+from payments import iso20022, network, services
 from payments.errors import TransferRejected
 from payments.models import Beneficiary, Transfer
 from payments.serializers import (
@@ -122,3 +122,70 @@ class TransferPacs008(APIView):
         response = HttpResponse(body, content_type="application/xml; charset=utf-8")
         response["Content-Disposition"] = f'inline; filename="pacs008-{transfer.reference}.xml"'
         return response
+
+
+class CanDeliverPacs002(permissions.BasePermission):
+    """Staff with this one permission. Registration can't grant it; only `create_operator` does."""
+
+    def has_permission(self, request, view) -> bool:
+        return request.user.has_perm("payments.deliver_pacs002")
+
+
+# HTTP status for each reason a message is flagged or refused. Answers with no code are 200.
+ANSWER_STATUS = {
+    "contradicts_final_status": 409,
+    "reason_conflict": 409,
+    "msg_id_reused": 409,
+    "unknown_status": 400,
+    "unknown_payment": 400,
+    "message_invalid": 400,
+    "own_payment": 403,
+    "too_large": 413,
+}
+ANSWER_TEXT = {
+    "contradicts_final_status": "The payment already has the opposite result. Nothing changed; flagged.",
+    "reason_conflict": "A second rejection on the other side of system failure. Nothing changed; flagged.",
+    "msg_id_reused": "This MsgId was already used for a different message. Nothing changed.",
+    "unknown_status": "Unknown status code. Nothing changed; flagged for staff.",
+    "unknown_payment": "No payment to another bank matches this message. Nothing changed.",
+    "message_invalid": "The message is not a valid pacs.002 for NovaBank. Nothing changed.",
+    "own_payment": "Staff can't deliver a result for their own payment. Nothing changed.",
+    "too_large": f"Messages are limited to {iso20022.MAX_INBOUND_BYTES} bytes. Nothing changed.",
+}
+
+
+class Pacs002Delivery(APIView):
+    """Another bank's answer to a payment (ISO 20022 pacs.002 XML). Operators only."""
+
+    permission_classes = [permissions.IsAuthenticated, CanDeliverPacs002]
+
+    @extend_schema(
+        request={"application/xml": OpenApiTypes.STR},
+        responses={200: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT, 403: OpenApiTypes.OBJECT,
+                   409: OpenApiTypes.OBJECT, 413: OpenApiTypes.OBJECT, 415: OpenApiTypes.OBJECT},
+    )  # fmt: skip
+    def post(self, request):
+        now = timezone.now()
+        if request.content_type != "application/xml":
+            return Response(
+                {"code": "unsupported_media_type", "detail": "Send the message as application/xml."}, 415
+            )
+        # Checked before the body is read: Django would otherwise buffer up to 2.5 MB first.
+        declared = request.META.get("CONTENT_LENGTH") or "0"
+        if not declared.isdigit() or int(declared) > iso20022.MAX_INBOUND_BYTES:
+            result = network.refuse_unread(
+                "too_large", f"Content-Length {declared[:20]}", request.user.email, now
+            )
+        else:
+            result = network.receive_pacs002(
+                request.body, received_by=request.user.email, now=now, deliverer_id=request.user.pk
+            )
+        if result.code is None:
+            transfer = result.transfer
+            return Response(
+                {"outcome": result.outcome, "reference": transfer.reference, "status": transfer.status}
+            )
+        body = {"outcome": result.outcome, "code": result.code, "detail": ANSWER_TEXT[result.code]}
+        if result.detail:
+            body["errors"] = result.detail
+        return Response(body, ANSWER_STATUS[result.code])

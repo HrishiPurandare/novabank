@@ -123,7 +123,10 @@ def _inbound_parser() -> etree.XMLParser:
 
 def without_values(error: str) -> str:
     """Schema errors quote the failing value (an IBAN, a name, whatever a sender typed): drop it."""
-    return re.sub(r"The value '[^']*'", "The value", error)
+    error = re.sub(r"The value '[^']*'", "The value", error)
+    return re.sub(
+        r"(Element '[^']*'): '[^']*' is not a valid value", r"\1: the value is not a valid value", error
+    )
 
 
 def validate(xml: bytes) -> list[str]:
@@ -176,7 +179,8 @@ def parse_pacs002(xml: bytes) -> StatusReport:
     if len(xml) > MAX_INBOUND_BYTES:
         raise MessageInvalid("too_large", f"Messages are limited to {MAX_INBOUND_BYTES} bytes.")
     if errors := _schema_errors(xml, _pacs002_schema(), _inbound_parser()):
-        raise MessageInvalid("message_invalid", "; ".join(without_values(error) for error in errors))
+        # Capped: syntax errors can repeat tag names the sender chose.
+        raise MessageInvalid("message_invalid", "; ".join(without_values(error) for error in errors)[:500])
 
     document = etree.fromstring(xml, _inbound_parser())
     namespaces = {"p": PACS002_NAMESPACE}
