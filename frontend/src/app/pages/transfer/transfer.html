@@ -143,8 +143,13 @@
     }
     @case ('done') {
       @if (result(); as r) {
-        <div class="success" role="status" data-testid="transfer-success">
-          <h2>{{ r.status === 'COMPLETED' ? 'Money sent' : 'Payment sent to the other bank' }}</h2>
+        <div
+          class="success"
+          [class.refused]="r.status === 'REJECTED'"
+          role="status"
+          data-testid="transfer-success"
+        >
+          <h2>{{ heading() }}</h2>
           <p>
             <strong data-testid="transfer-success-amount">{{
               r.amount | money: r.currency
@@ -154,6 +159,16 @@
           <p class="muted">
             Reference <code data-testid="transfer-reference">{{ r.reference }}</code>
           </p>
+          @if (r.status === 'REJECTED') {
+            <p data-testid="transfer-rejection">
+              {{ reason() }} {{ r.amount | money: r.currency }} is back in {{ refundedTo() }}.
+            </p>
+          }
+          @if (r.status === 'PENDING' && r.settlement_date) {
+            <p data-testid="transfer-expected">
+              Expected by {{ r.settlement_date | date: 'EEE d MMM' }}
+            </p>
+          }
           @if (r.status === 'PENDING') {
             <p class="hint" data-testid="transfer-pending-note">
               Payments to other UAE banks settle on the next working day if sent after 2 PM or at
@@ -162,7 +177,11 @@
           }
           @if (replayed()) {
             <p class="notice" data-testid="transfer-replayed">
-              This transfer had already gone through. You were not charged twice.
+              @if (r.status === 'REJECTED') {
+                You made this payment before. Nothing new was sent.
+              } @else {
+                This transfer had already gone through. You were not charged twice.
+              }
             </p>
           }
         </div>

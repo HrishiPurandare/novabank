@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Component, InjectionToken, OnInit, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -8,6 +8,7 @@ import { forkJoin } from 'rxjs';
 
 import { ApiProblem, toProblem } from '../../core/api-error';
 import { Account, Beneficiary, Page, Transfer as TransferResult } from '../../core/models';
+import { rejectionText } from '../../core/payment-status';
 import { toCents } from '../../shared/money';
 import { MoneyPipe } from '../../shared/money.pipe';
 
@@ -24,7 +25,7 @@ type Step = 'loading' | 'load-error' | 'form' | 'review' | 'sending' | 'uncertai
 
 @Component({
   selector: 'lb-transfer',
-  imports: [MoneyPipe, NgTemplateOutlet, ReactiveFormsModule, RouterLink],
+  imports: [DatePipe, MoneyPipe, NgTemplateOutlet, ReactiveFormsModule, RouterLink],
   templateUrl: './transfer.html',
 })
 export class Transfer implements OnInit {
@@ -69,6 +70,23 @@ export class Transfer implements OnInit {
   readonly fromAccount = computed(
     () => this.accounts().find((a) => a.id === Number(this.value().from_account)) ?? null,
   );
+  /** A repeat of the request can find the payment already finished, even refused by the other bank. */
+  readonly heading = computed(() => {
+    switch (this.result()?.status) {
+      case 'COMPLETED':
+        return 'Money sent';
+      case 'REJECTED':
+        return 'Not accepted, refunded';
+      default:
+        return 'Payment sent to the other bank';
+    }
+  });
+  readonly reason = computed(() => rejectionText(this.result()?.rejection ?? null));
+  /** The account the refund went to: the payment's own, not whatever the form shows now. */
+  readonly refundedTo = computed(() => {
+    const account = this.accounts().find((a) => a.id === this.result()?.from_account);
+    return account ? account.nickname || account.type_label : 'your account';
+  });
   readonly toChoices = computed(() =>
     this.activeAccounts().filter((a) => a.id !== this.fromAccount()?.id),
   );

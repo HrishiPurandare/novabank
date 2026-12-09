@@ -34,5 +34,11 @@ export const routes: Routes = [
     title: 'Send money · NovaBank',
     loadComponent: () => import('./pages/transfer/transfer').then((m) => m.Transfer),
   },
+  {
+    path: 'payments',
+    canActivate: [authGuard],
+    title: 'Payments · NovaBank',
+    loadComponent: () => import('./pages/payments/payments').then((m) => m.Payments),
+  },
   { path: '**', redirectTo: 'accounts' },
 ];

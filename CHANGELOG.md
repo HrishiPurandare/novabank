@@ -16,6 +16,9 @@ All notable changes to NovaBank. Dates are when the work was done.
 - **`POST /api/network/pacs002/` takes another bank's answer as `application/xml`**, for an operator with the `deliver_pacs002` permission only (anonymous 401, customers 403), never for their own payment. Answers: 200 `applied`, `noted`, `duplicate` or `no_effect`; 409 `contradicts_final_status`, `reason_conflict`, `msg_id_reused`; 400 `unknown_status`, `unknown_payment`, `message_invalid`; 413 over 64 KB, checked before the body is read; 415 for anything but XML. A repeated message gets its first answer again.
 - **The operator account** (`operator@novabank.example`) is created at start-up by `create_operator` only if `NOVABANK_OPERATOR_PASSWORD` is set, with Django's password rules; it can deliver answers and view payments and messages, nothing else, and is never a superuser or staff (so no admin site, which has no login limit). Removing the password switches it off and ends its sessions; a new password, or switching it on again, ends any left. There is no default password. If a customer already holds that address, the command leaves them alone and the bank still starts, with no operator.
 - **The payment API shows `settlement_date`, `status_changed_at` and `rejection`**: one of `account_not_found`, `account_closed`, `account_blocked`, `technical_problem` or `not_accepted`. Never the raw code: a compliance rejection (RR04) looks exactly like MS03 or an unknown code, in the detail, the list and a replay.
+- **Payments page (`/payments`, nav link "Payments"):** every payment, newest first, in pages of 20: Dubai date and time, payee, reference, account, amount and status ("On its way", "Completed", "Not accepted, refunded"). A payment on its way to another bank says when it is expected; a rejected one says why in one of five neutral sentences and where the money went back. On a phone each payment is a stacked row.
+- The statement can be filtered on **Refund**. The confirmation after sending says when a payment to another bank is expected, and a repeat of a request whose payment was since refused says "Not accepted, refunded" with the reason, never "sent".
+
 ### Security
 - **Nobody can register with an `@novabank.example` address**, so no customer can take the operator's.
 - **A new password ends every session made with the old one** (`CHECK_REVOKE_TOKEN`): access tokens stop working at once.
@@ -23,9 +26,10 @@ All notable changes to NovaBank. Dates are when the work was done.
 - The answer endpoint accepts `application/xml` with a charset or in capitals, and refuses a Content-Length that isn't a plain number with 400 instead of failing with 500.
 
 ### Tests
+- Another customer's payment, and its pacs.008, answer 404 exactly like a payment that doesn't exist.
 - Parallel deliveries on Postgres (the same rejection five times refunds once; accepted and rejected at once, exactly one wins; a rejection during a payment from the same account and during an incoming one never deadlocks), green 10 times in a row.
 
-Slices 3 to 5 of the 4-16 Dec plan (F2a, F2b, F2c). Migrations `banking/0003`, `payments/0004` and `0005` were run on a Postgres volume filled by 1.2.3, and 1.2.3 still runs on the new schema (every new column is nullable or has a database default), so a rollback of the code alone is safe. After such a rollback, 1.2.3's `seed --reset` fails on payments with stored messages: delete those messages first.
+Slices 3 to 6 of the 4-16 Dec plan (F2a to F2d). Migrations `banking/0003`, `payments/0004` and `0005` were run on a Postgres volume filled by 1.2.3, and 1.2.3 still runs on the new schema (every new column is nullable or has a database default), so a rollback of the code alone is safe. After such a rollback, 1.2.3's `seed --reset` fails on payments with stored messages: delete those messages first.
 
 ## [1.2.3] - 2026-12-07
 

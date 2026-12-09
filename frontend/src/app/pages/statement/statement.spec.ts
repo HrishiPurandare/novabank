@@ -182,6 +182,23 @@ describe('Statement page', () => {
     expect(credit.classList).toContain('credit');
   });
 
+  it('a refund line is labelled and can be filtered on', async () => {
+    await openWith(
+      '/accounts/1?category=REFUND',
+      page([
+        tx({
+          direction: 'CREDIT',
+          category: 'REFUND',
+          description: 'Refund: payment to Fatima Noor not accepted',
+        }),
+      ]),
+    );
+    expect(rows()[0].querySelector('[data-testid="tx-category"]')!.textContent!.trim()).toBe(
+      'Refund',
+    );
+    expect((el('filter-category') as HTMLSelectElement).value).toBe('REFUND');
+  });
+
   it('sends the filters from the URL to the API and shows them in the form', async () => {
     await open('/accounts/1?direction=DEBIT&category=CARD&search=coffee&date_from=2026-11-01');
     http.expectOne('/api/accounts/1/').flush(ACCOUNT);

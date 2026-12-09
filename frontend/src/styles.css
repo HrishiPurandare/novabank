@@ -268,8 +268,8 @@ button.secondary {
   .statement-head .right {
     align-items: flex-start;
   }
-  .statement th:nth-child(4),
-  .statement td:nth-child(4) {
+  .statement:not(.payments) th:nth-child(4),
+  .statement:not(.payments) td:nth-child(4) {
     display: none;
   }
 }
@@ -386,6 +386,69 @@ label.inline input {
   border: 1px solid #abefc6;
   margin-bottom: 1rem;
 }
+.success.refused {
+  background: #fef3f2;
+  border-color: #fecdca;
+}
 .success h2 {
   margin-top: 0;
+}
+.payments .status {
+  display: inline-block;
+  white-space: nowrap;
+}
+.payments code {
+  display: block;
+  width: fit-content;
+}
+.payments .reason {
+  margin-top: 0.25rem;
+  max-width: 48ch;
+}
+/* On a phone five columns don't fit (the reference can't wrap): each payment becomes a stacked row,
+   date, payee and amount, account, status. The template's ARIA roles keep it a table for VoiceOver. */
+@media (max-width: 640px) {
+  .payments,
+  .payments tbody,
+  .payments caption {
+    display: block;
+  }
+  .payments thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .payments tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.25rem 0.75rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .payments td {
+    padding: 0;
+    border: 0;
+  }
+  .payments td[data-testid='payment-date'],
+  .payments .col-from,
+  .payments td:last-child {
+    grid-column: 1 / -1;
+  }
+  .payments td[data-testid='payment-date'] {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .payments td[data-testid='payment-amount'] {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .payments td.col-from {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .payments td.col-from:not(:empty)::before {
+    content: 'From ';
+  }
 }

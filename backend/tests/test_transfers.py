@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from banking.models import Account, Transaction
 from payments.models import Beneficiary, Transfer
@@ -382,3 +383,38 @@ def test_transfers_list_and_detail_are_owner_only(auth_api, current, savings, om
     assert [t["id"] for t in auth_api.get(URL).json()["results"]] == [mine["id"]]
     assert auth_api.get(f"{URL}{mine['id']}/").status_code == 200
     assert auth_api.get(f"{URL}{mine['id'] + 999}/").status_code == 404
+
+
+def test_another_customers_payment_is_404_like_a_missing_one(auth_api, current, omar, make_account):
+    from payments.services import create_transfer
+
+    # A payment to another bank: the kind whose message (names, IBANs) would leak.
+    payee = Beneficiary.objects.create(
+        owner=omar,
+        name="Fatima Noor",
+        iban=EXTERNAL_IBAN,
+        status="ACTIVE",
+        activated_at=timezone.now() - timedelta(days=2),
+    )
+    theirs, _ = create_transfer(
+        omar,
+        {
+            "from_account": make_account(omar, balance="100.00").id,
+            "beneficiary": payee.id,
+            "amount": Decimal("1.00"),
+        },
+        idempotency_key="omar-1",
+        now=timezone.now(),
+    )
+    assert theirs.kind == "LOCAL"
+    missing = auth_api.get(f"{URL}{theirs.id + 999}/")
+    for path in [f"{URL}{theirs.id}/", f"{URL}{theirs.id}/pacs008/"]:
+        response = auth_api.get(path)
+        assert response.status_code == 404 and response.json() == missing.json()
+        assert APIClient().get(path).status_code == 401  # control: the path exists behind a login
+    assert theirs.id not in [t["id"] for t in auth_api.get(URL).json()["results"]]
+    omar_api = APIClient()
+    token = omar_api.post("/api/auth/login/", {"email": omar.email, "password": PASSWORD}, format="json")
+    omar_api.credentials(HTTP_AUTHORIZATION=f"Bearer {token.json()['access']}")
+    for path in [f"{URL}{theirs.id}/", f"{URL}{theirs.id}/pacs008/"]:
+        assert omar_api.get(path).status_code == 200  # control: the owner sees it

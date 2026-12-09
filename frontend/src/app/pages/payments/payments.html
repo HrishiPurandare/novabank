@@ -1,0 +1,111 @@
+<main class="card wide">
+  <h1>Payments</h1>
+
+  @switch (state().kind) {
+    @case ('loading') {
+      <p data-testid="payments-loading">Loading your payments…</p>
+    }
+    @case ('error') {
+      <p class="error" role="alert" data-testid="payments-error">We couldn't load your payments.</p>
+      <button type="button" (click)="retry()" data-testid="payments-retry">Try again</button>
+    }
+    @case ('no-such-page') {
+      <p data-testid="payments-no-such-page">
+        That page doesn't exist.
+        <button type="button" class="link-button" (click)="goToPage(1)" data-testid="first-page">
+          Go to the first page
+        </button>
+      </p>
+    }
+    @case ('ready') {
+      @if (results(); as page) {
+        @if (page.results.length === 0) {
+          <p data-testid="payments-empty">You haven't sent any payments yet.</p>
+        } @else {
+          <table class="statement payments" role="table" data-testid="payments-table">
+            <caption class="muted" data-testid="payments-count">
+              {{
+                page.count
+              }}
+              {{
+                page.count === 1 ? 'payment' : 'payments'
+              }}
+              · Dubai time
+            </caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Date</th>
+                <th scope="col" role="columnheader">To</th>
+                <th scope="col" role="columnheader" class="col-from">From</th>
+                <th scope="col" role="columnheader" class="num">Amount</th>
+                <th scope="col" role="columnheader">Status</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              @for (p of page.results; track p.id) {
+                <tr
+                  role="row"
+                  data-test-role="payment"
+                  [attr.data-testid]="'payment-' + p.reference"
+                >
+                  <td role="cell" data-testid="payment-date">
+                    {{ p.created_at | date: 'd MMM y, HH:mm' : '+0400' }}
+                  </td>
+                  <td role="cell">
+                    <span data-testid="payment-payee">{{ p.creditor_name }}</span>
+                    <code class="small" data-testid="payment-reference">{{ p.reference }}</code>
+                    @if (p.status === 'REJECTED') {
+                      <span class="reason" data-testid="payment-reason"
+                        >{{ reason(p) }} {{ p.amount | money: p.currency }} is back in
+                        {{ accountName(p.from_account) || 'your account' }}.</span
+                      >
+                    }
+                  </td>
+                  <td role="cell" class="col-from" data-testid="payment-from">
+                    @if (accountName(p.from_account); as name) {
+                      {{ name }}
+                    }
+                  </td>
+                  <td role="cell" class="num" data-testid="payment-amount">
+                    {{ p.amount | money: p.currency }}
+                  </td>
+                  <td role="cell">
+                    <span [class]="statusClass[p.status]" data-testid="payment-status">{{
+                      statusLabel[p.status]
+                    }}</span>
+                    @if (p.status === 'PENDING' && p.settlement_date) {
+                      <span class="muted small" data-testid="payment-expected"
+                        >Expected by {{ p.settlement_date | date: 'EEE d MMM' }}</span
+                      >
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <nav class="pager" aria-label="Payment pages" data-testid="pager">
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="!page.previous"
+              (click)="goToPage(current() - 1)"
+              data-testid="page-prev"
+            >
+              Previous
+            </button>
+            <span data-testid="page-info">Page {{ current() }} of {{ totalPages() }}</span>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="!page.next"
+              (click)="goToPage(current() + 1)"
+              data-testid="page-next"
+            >
+              Next
+            </button>
+          </nav>
+        }
+      }
+    }
+  }
+</main>

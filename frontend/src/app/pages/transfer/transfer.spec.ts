@@ -62,6 +62,9 @@ const result = (overrides: Partial<TransferResult> = {}): TransferResult => ({
   currency: 'AED',
   remarks: '',
   created_at: '2026-11-23T09:00:00+04:00',
+  settlement_date: null,
+  status_changed_at: '2026-11-23T09:00:00+04:00',
+  rejection: null,
   ...overrides,
 });
 
@@ -223,11 +226,68 @@ describe('Transfer page', () => {
       amount: '75.5',
       remarks: '',
     });
-    req.flush(result({ kind: 'LOCAL', status: 'PENDING', beneficiary: 10, to_account: null }));
+    req.flush(
+      result({
+        kind: 'LOCAL',
+        status: 'PENDING',
+        beneficiary: 10,
+        to_account: null,
+        settlement_date: '2026-11-24',
+      }),
+    );
     answerBalances();
     await stable();
     expect(text('transfer-success')).toContain('Payment sent to the other bank');
+    expect(text('transfer-expected')).toBe('Expected by Tue 24 Nov');
     expect(el('transfer-pending-note')).not.toBeNull();
+  });
+
+  it('a repeat of a payment the other bank refused says so, never "sent"', async () => {
+    await open('10');
+    await type('transfer-amount', '75.5');
+    await click('transfer-review');
+    await click('transfer-confirm');
+    transferRequest().flush(
+      result({
+        kind: 'LOCAL',
+        status: 'REJECTED',
+        beneficiary: 10,
+        to_account: null,
+        amount: '75.50',
+        settlement_date: '2026-11-24',
+        rejection: 'account_closed',
+      }),
+      { headers: { 'Idempotent-Replayed': 'true' } },
+    );
+    answerBalances();
+    await stable();
+    const success = text('transfer-success')!;
+    expect(success).toContain('Not accepted, refunded');
+    expect(success).not.toContain('Payment sent');
+    expect(success).not.toContain('Money sent');
+    expect(success).not.toContain('gone through');
+    expect(text('transfer-rejection')).toBe(
+      'The account you paid is closed. AED 75.50 is back in Everyday.',
+    );
+    expect(text('transfer-replayed')).toBe('You made this payment before. Nothing new was sent.');
+    expect(el('transfer-expected')).toBeNull();
+    expect(el('transfer-pending-note')).toBeNull();
+  });
+
+  it('a refused payment from an account no longer listed says "your account"', async () => {
+    await open('10');
+    await type('transfer-amount', '75.5');
+    await click('transfer-review');
+    await click('transfer-confirm');
+    transferRequest().flush(
+      result({ kind: 'LOCAL', status: 'REJECTED', from_account: 42, rejection: 'not_accepted' }),
+    );
+    answerBalances();
+    await stable();
+    expect(text('transfer-rejection')).toBe(
+      "The other bank didn't accept this payment. AED 250.00 is back in your account.",
+    );
+    expect(el('transfer-success')!.classList).toContain('refused');
   });
 
   it('after a network failure, "Try again" reuses the SAME key, so it can never pay twice', async () => {

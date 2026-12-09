@@ -25,6 +25,9 @@ export interface Account {
   opened_at: string;
 }
 
+/** Must match REST_FRAMEWORK["PAGE_SIZE"] in backend/config/settings.py. */
+export const PAGE_SIZE = 20;
+
 export interface Page<T> {
   count: number;
   next: string | null;
@@ -43,6 +46,7 @@ export const CATEGORIES = {
   ATM: 'ATM withdrawal',
   FEE: 'Fee',
   INTEREST: 'Interest',
+  REFUND: 'Refund',
 } as const;
 
 export type Category = keyof typeof CATEGORIES;
@@ -75,7 +79,7 @@ export interface Transfer {
   reference: string;
   uetr: string;
   kind: 'OWN' | 'INTERNAL' | 'LOCAL';
-  status: 'COMPLETED' | 'PENDING';
+  status: TransferStatus;
   from_account: number;
   to_account: number | null;
   beneficiary: number | null;
@@ -85,4 +89,14 @@ export interface Transfer {
   currency: string;
   remarks: string;
   created_at: string;
+  /** Payments to other banks only: the day the other bank is expected to have it (YYYY-MM-DD). */
+  settlement_date: string | null;
+  status_changed_at: string;
+  /** Why the other bank said no, in neutral words. Never the raw ISO 20022 code. */
+  rejection: Rejection | null;
 }
+
+export type TransferStatus = 'PENDING' | 'COMPLETED' | 'REJECTED';
+
+export type Rejection =
+  'account_not_found' | 'account_closed' | 'account_blocked' | 'technical_problem' | 'not_accepted';

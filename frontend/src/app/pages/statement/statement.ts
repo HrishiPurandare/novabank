@@ -6,11 +6,16 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, map, of, switchMap } from 'rxjs';
 
-import { Account, CATEGORIES, Category, Direction, Page, Transaction } from '../../core/models';
+import {
+  Account,
+  CATEGORIES,
+  Category,
+  Direction,
+  PAGE_SIZE,
+  Page,
+  Transaction,
+} from '../../core/models';
 import { MoneyPipe } from '../../shared/money.pipe';
-
-/** Must match REST_FRAMEWORK["PAGE_SIZE"] in backend/config/settings.py. */
-export const PAGE_SIZE = 20;
 
 export interface StatementQuery {
   page: number;

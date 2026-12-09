@@ -1,0 +1,30 @@
+import { Rejection, TransferStatus } from './models';
+
+/** What a customer reads for each status (the BA's words, F2). */
+export const STATUS_LABELS: Record<TransferStatus, string> = {
+  PENDING: 'On its way',
+  COMPLETED: 'Completed',
+  REJECTED: 'Not accepted, refunded',
+};
+
+/**
+ * Why the other bank said no. A compliance rejection arrives as `not_accepted`, the same as an unstated or
+ * unknown reason, so nothing here can hint at screening.
+ */
+export const REJECTION_TEXT: Record<Rejection, string> = {
+  account_not_found:
+    "The other bank couldn't find this account. Check the IBAN with the person you're paying.",
+  account_closed: 'The account you paid is closed.',
+  account_blocked: "The other bank can't accept money for this account.",
+  technical_problem:
+    'A technical problem stopped this payment. Nothing is wrong with your details.',
+  not_accepted: "The other bank didn't accept this payment.",
+};
+
+/** A reason the API sends that this app doesn't know yet still gets a safe, neutral sentence. */
+export function rejectionText(rejection: Rejection | null): string {
+  return (
+    (rejection && Object.hasOwn(REJECTION_TEXT, rejection) && REJECTION_TEXT[rejection]) ||
+    REJECTION_TEXT.not_accepted
+  );
+}
