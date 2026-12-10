@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -58,6 +59,10 @@ class TransferSerializer(serializers.ModelSerializer):
     # Never the raw reason code or the cause: RR04 (compliance) must look like any other "not_accepted".
     rejection = serializers.SerializerMethodField()
     fee_refunded = serializers.SerializerMethodField()
+    is_late = serializers.SerializerMethodField()
+
+    def get_is_late(self, transfer) -> bool:
+        return rules.is_late(transfer, timezone.now())
 
     @extend_schema_field(serializers.ChoiceField(choices=REJECTIONS, allow_null=True))
     def get_rejection(self, transfer) -> str | None:
@@ -94,5 +99,6 @@ class TransferSerializer(serializers.ModelSerializer):
             "rejection",
             "fee",
             "fee_refunded",
+            "is_late",
         ]
         read_only_fields = fields

@@ -1,4 +1,5 @@
-import { Rejection, TransferStatus } from './models';
+import { MoneyPipe } from '../shared/money.pipe';
+import { Rejection, Transfer, TransferStatus } from './models';
 
 /** What a customer reads for each status (the BA's words, F2). */
 export const STATUS_LABELS: Record<TransferStatus, string> = {
@@ -28,3 +29,28 @@ export function rejectionText(rejection: Rejection | null): string {
     REJECTION_TEXT.not_accepted
   );
 }
+
+const money = new MoneyPipe();
+
+/**
+ * Where the money went after a rejection, with the fee's fate (F4): back only after a system failure.
+ * The email says the same (`backend/payments/emails.py`).
+ */
+export function refundText(
+  payment: Pick<Transfer, 'amount' | 'currency' | 'fee' | 'fee_refunded'>,
+  accountName: string,
+): string {
+  const amount = money.transform(payment.amount, payment.currency);
+  const fee = money.transform(payment.fee, payment.currency);
+  if (payment.fee_refunded === true) {
+    return `${amount} and the ${fee} fee are back in ${accountName}.`;
+  }
+  if (payment.fee_refunded === false) {
+    return `${amount} is back in ${accountName}. The ${fee} fee isn't returned.`;
+  }
+  return `${amount} is back in ${accountName}.`;
+}
+
+/** Shown while a payment is late (F3). The same before and after staff ask the other bank. */
+export const LATE_TEXT =
+  "This is taking longer than usual and we don't have the result yet. Please don't send it again.";

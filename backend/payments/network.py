@@ -9,12 +9,13 @@ import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 
 from banking.models import Account, Transaction
-from payments import iso20022, reasons
+from payments import emails, iso20022, reasons
 from payments.models import NetworkMessage, Transfer
 
 logger = logging.getLogger(__name__)
@@ -127,6 +128,9 @@ def _apply(
         _reject(transfer, account, report.reason_code, now)
     # 7. Kept in the same transaction: a crash before commit leaves nothing, and a redelivery works.
     _store(xml, digest, report, transfer, Outcome.APPLIED, "", received_by, now)
+    # 8. One email per change of status, only once the change is committed. A crash between the commit
+    # and the email loses the email, never the refund (BR-214).
+    transaction.on_commit(partial(emails.send_result, transfer.pk), robust=True)
     return Result("applied", transfer=transfer)
 
 

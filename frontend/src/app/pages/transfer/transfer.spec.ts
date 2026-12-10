@@ -39,6 +39,7 @@ const beneficiary = (overrides: Partial<Beneficiary>): Beneficiary => ({
   status: 'ACTIVE',
   created_at: '2026-11-20T08:00:00+04:00',
   activated_at: '2026-11-20T08:05:00+04:00',
+  transfer_fee: '2.00',
   ...overrides,
 });
 
@@ -65,6 +66,9 @@ const result = (overrides: Partial<TransferResult> = {}): TransferResult => ({
   settlement_date: null,
   status_changed_at: '2026-11-23T09:00:00+04:00',
   rejection: null,
+  fee: '0.00',
+  fee_refunded: null,
+  is_late: false,
   ...overrides,
 });
 
@@ -181,6 +185,60 @@ describe('Transfer page', () => {
     expect(el('transfer-summary')).toBeNull();
   });
 
+  it('to another bank: shows amount, fee and total, and when the fee comes back', async () => {
+    await open('10');
+    await type('transfer-amount', '100');
+    await click('transfer-review');
+    expect(text('summary-amount')).toBe('AED 100.00');
+    expect(text('summary-fee')).toBe('AED 2.00');
+    expect(text('summary-total')).toBe('AED 102.00');
+    expect(text('summary-fee-note')).toBe(
+      'The fee is returned only if a system failure stops the payment.',
+    );
+  });
+
+  it('between my own accounts: the fee is free and there is no total', async () => {
+    await open();
+    await type('transfer-amount', '100');
+    await click('transfer-review');
+    expect(text('summary-fee')).toBe('Free');
+    expect(el('summary-total')).toBeNull();
+    expect(el('summary-fee-note')).toBeNull();
+  });
+
+  it('to a NovaBank payee: free', async () => {
+    TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(Transfer);
+    fixture.componentRef.setInput('beneficiary', '10');
+    await stable();
+    http
+      .expectOne('/api/accounts/')
+      .flush({ count: 3, next: null, previous: null, results: ACCOUNTS });
+    http.expectOne('/api/beneficiaries/').flush({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [beneficiary({ transfer_fee: '0.00' })],
+    });
+    await stable();
+    await type('transfer-amount', '1000');
+    await click('transfer-review');
+    expect(text('summary-fee')).toBe('Free');
+  });
+
+  it('one fils short once the fee is added: says what is needed', async () => {
+    await open('10');
+    await type('transfer-amount', '998.01');
+    await click('transfer-review');
+    expect(text('transfer-amount-error')).toBe(
+      'You need AED 1,000.01 for this payment, including the AED 2.00 fee.',
+    );
+    expect(el('transfer-summary')).toBeNull();
+    await type('transfer-amount', '998');
+    await click('transfer-review');
+    expect(text('summary-total')).toBe('AED 1,000.00');
+  });
+
   it('accepts exactly the whole balance', async () => {
     await open();
     await type('transfer-amount', '1000');
@@ -272,6 +330,57 @@ describe('Transfer page', () => {
     expect(text('transfer-replayed')).toBe('You made this payment before. Nothing new was sent.');
     expect(el('transfer-expected')).toBeNull();
     expect(el('transfer-pending-note')).toBeNull();
+  });
+
+  it.each([
+    [
+      true,
+      'A technical problem stopped this payment. Nothing is wrong with your details. AED 100.00 and the AED 2.00 fee are back in Everyday.',
+      'technical_problem',
+    ],
+    [
+      false,
+      "The account you paid is closed. AED 100.00 is back in Everyday. The AED 2.00 fee isn't returned.",
+      'account_closed',
+    ],
+  ] as const)(
+    'a replayed refusal with fee_refunded=%s says what happened to the fee',
+    async (back, says, why) => {
+      await open('10');
+      await type('transfer-amount', '100');
+      await click('transfer-review');
+      await click('transfer-confirm');
+      transferRequest().flush(
+        result({
+          kind: 'LOCAL',
+          status: 'REJECTED',
+          amount: '100.00',
+          fee: '2.00',
+          fee_refunded: back,
+          rejection: why,
+        }),
+      );
+      answerBalances();
+      await stable();
+      expect(text('transfer-rejection')).toBe(says);
+    },
+  );
+
+  it('a late payment says so instead of an expected date', async () => {
+    await open('10');
+    await type('transfer-amount', '100');
+    await click('transfer-review');
+    await click('transfer-confirm');
+    transferRequest().flush(
+      result({ kind: 'LOCAL', status: 'PENDING', settlement_date: '2026-12-07', is_late: true }),
+      { headers: { 'Idempotent-Replayed': 'true' } },
+    );
+    answerBalances();
+    await stable();
+    expect(text('transfer-late')).toBe(
+      "This is taking longer than usual and we don't have the result yet. Please don't send it again.",
+    );
+    expect(el('transfer-expected')).toBeNull();
   });
 
   it('a refused payment from an account no longer listed says "your account"', async () => {

@@ -72,6 +72,8 @@ export interface Beneficiary {
   status: 'PENDING' | 'ACTIVE' | 'LOCKED';
   created_at: string;
   activated_at: string | null;
+  /** What a payment to this payee costs: "2.00" to another bank, "0.00" inside NovaBank. */
+  transfer_fee: string;
 }
 
 export interface Transfer {
@@ -94,6 +96,12 @@ export interface Transfer {
   status_changed_at: string;
   /** Why the other bank said no, in neutral words. Never the raw ISO 20022 code. */
   rejection: Rejection | null;
+  /** Charged on top of the amount ("0.00" when free or made before the fee). */
+  fee: string;
+  /** Null unless a payment with a fee was rejected: then whether the fee came back. */
+  fee_refunded: boolean | null;
+  /** Still on its way after its settlement date (Dubai). A label, not a status: nothing is refunded. */
+  is_late: boolean;
 }
 
 export type TransferStatus = 'PENDING' | 'COMPLETED' | 'REJECTED';

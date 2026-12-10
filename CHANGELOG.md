@@ -4,6 +4,8 @@ All notable changes to NovaBank. Dates are when the work was done.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-10
+
 ### Added
 - **The bank keeps the exact pacs.008 it sent.** Every payment to another bank stores its message bytes, with a SHA-256, in a new `NetworkMessage` table, in the same database transaction as the payment. `GET /api/transfers/{id}/pacs008/` returns those bytes, so editing a name or IBAN later no longer changes the message shown; payments made before this release are still built when asked for.
 - **Each payment to another bank keeps its settlement date** (`settlement_date`), fixed when it is sent. A data migration (`payments/0005`) gives earlier payments the date their message already carried, from a frozen copy of the cut-off rule.
@@ -22,6 +24,11 @@ All notable changes to NovaBank. Dates are when the work was done.
 - **AED 2.00 fee on a payment to another UAE bank** (`NOVABANK["LOCAL_TRANSFER_FEE"]`); own-account and NovaBank payments stay free. The account needs the amount plus the fee ("You need AED 102.00 for this payment, including the AED 2.00 fee."). The fee is its own `FEE` statement line ("Transfer fee TRF…"), written after the amount so it shows on top; it is not in the pacs.008 amount (`ChrgBr` stays `SLEV`) and counts towards neither limit. A repeated request never charges it again.
 - **The fee comes back only when a system failure stopped the payment** (the stored cause `SYSTEM`), as a second refund line (`…FR`) after the amount, in the same transaction. Any other reason, an unknown code included, keeps it. Payments made before this release have fee 0.00 and get none back. The database refuses a fee without its line, a fee refund without a system failure, a system failure without its fee refund, and a fee line that is another line of the payment.
 - The payment API shows `fee` and `fee_refunded` (true, false, or null when not rejected or free); beneficiaries show `transfer_fee`.
+- **The fee on screen.** The review step shows Amount, Fee and Total for a payment to another bank ("The fee is returned only if a system failure stops the payment."), and "Free" between your own accounts or to a NovaBank customer. Too little money for amount plus fee says what is needed before anything is sent. After a rejection the screens say whether the fee came back: "AED 100.00 and the AED 2.00 fee are back in Everyday." or "AED 100.00 is back in Everyday. The AED 2.00 fee isn't returned."
+- **One email when the other bank's answer changes a payment** ("NovaBank: your payment is complete" or "NovaBank: your payment wasn't accepted"), with the screen's words, sent after the database commit. A repeated, flagged or interim answer sends none; a rolled-back one sends none; a mail server that is down is logged and never undoes the result. RR04, MS03 and an unknown code give identical emails.
+- **Late payments:** a payment still on its way at 00:00 Dubai after its settlement date shows "This is taking longer than usual and we don't have the result yet. Please don't send it again." (`is_late` in the API). A label only: nothing is refunded or resent by time.
+- **Staff review in the admin, read-only:** payments (filters: late, status, cause, so `UNCLASSIFIED` reasons are one click away), network messages (filter: flagged or refused) and statement lines. An account's balance, IBAN, owner and currency can no longer be edited in the admin, and accounts can't be added there. Sending email gives up after 10 seconds (`EMAIL_TIMEOUT`), so a hung mail server can't hold a request.
+- **`python manage.py reconcile [--date YYYY-MM-DD]`** (yesterday in Dubai by default), read-only, exit code 1 on any difference: for every payment to another bank made or finalised that day, debit = amount, fee line = the stored fee, one refund of the same amount, a fee refund only and always after a system failure, a final status with its applied pacs.002, a stored pacs.008; and every refund and fee line of the day belongs to a payment.
 
 ### Security
 - **Nobody can register with an `@novabank.example` address**, so no customer can take the operator's.
@@ -31,9 +38,11 @@ All notable changes to NovaBank. Dates are when the work was done.
 
 ### Tests
 - Another customer's payment, and its pacs.008, answer 404 exactly like a payment that doesn't exist.
-- Parallel deliveries on Postgres (the same rejection five times refunds once; accepted and rejected at once, exactly one wins; a rejection during a payment from the same account and during an incoming one never deadlocks), green 10 times in a row.
+- Parallel deliveries on Postgres (the same system failure five times refunds amount and fee once and sends one email; accepted and rejected at once, exactly one wins; a rejection during a payment from the same account and during an incoming one never deadlocks), green 10 times in a row.
 
-Slices 3 to 7 of the 4-16 Dec plan (F2a to F2d, F4a). Migrations `banking/0003`, `payments/0004` and `0005` were run on a Postgres volume filled by 1.2.3, and 1.2.3 still runs on the new schema (every new column is nullable or has a database default), so a rollback of the code alone is safe. After such a rollback, 1.2.3's `seed --reset` fails on payments with stored messages: delete those messages first. Migration `payments/0007` (the fee) keeps old code able to pay, but **don't process rejections while rolled back**: old code doesn't give the fee back, so the database refuses a system-failure rejection of a payment that carried a fee. Nothing moves, and the message can be delivered again after rolling forward.
+- The smoke test also plays the other bank when `NOVABANK_OPERATOR_PASSWORD` is set (CI makes a random one per run): a customer can't deliver an answer, AB08 gives AED 1.00 and the AED 2.00 fee back with an email, AC01 gives AED 1.00 back and keeps the fee (34 checks).
+
+Slices 3 to 9 of the 4-16 Dec plan (F2, F4, F3). Migrations `banking/0003`, `payments/0004` and `0005` were run on a Postgres volume filled by 1.2.3, and 1.2.3 still runs on the new schema (every new column is nullable or has a database default), so a rollback of the code alone is safe. After such a rollback, 1.2.3's `seed --reset` fails on payments with stored messages: delete those messages first. Migration `payments/0007` (the fee) keeps old code able to pay, but **don't process rejections while rolled back**: old code doesn't give the fee back, so the database refuses a system-failure rejection of a payment that carried a fee. Nothing moves, and the message can be delivered again after rolling forward.
 
 ## [1.2.3] - 2026-12-07
 

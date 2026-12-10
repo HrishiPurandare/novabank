@@ -160,11 +160,11 @@
             Reference <code data-testid="transfer-reference">{{ r.reference }}</code>
           </p>
           @if (r.status === 'REJECTED') {
-            <p data-testid="transfer-rejection">
-              {{ reason() }} {{ r.amount | money: r.currency }} is back in {{ refundedTo() }}.
-            </p>
+            <p data-testid="transfer-rejection">{{ reason() }}</p>
           }
-          @if (r.status === 'PENDING' && r.settlement_date) {
+          @if (r.status === 'PENDING' && r.is_late) {
+            <p class="late" data-testid="transfer-late">{{ lateText }}</p>
+          } @else if (r.status === 'PENDING' && r.settlement_date) {
             <p data-testid="transfer-expected">
               Expected by {{ r.settlement_date | date: 'EEE d MMM' }}
             </p>
@@ -219,10 +219,21 @@
       <dd data-testid="summary-amount" class="balance">
         {{ form.controls.amount.value.trim() | money }}
       </dd>
+      <dt>Fee</dt>
+      <dd data-testid="summary-fee">{{ fee() === '0.00' ? 'Free' : (fee() | money) }}</dd>
+      @if (fee() !== '0.00') {
+        <dt>Total</dt>
+        <dd data-testid="summary-total" class="balance">{{ total() | money }}</dd>
+      }
       @if (form.controls.remarks.value.trim()) {
         <dt>Remarks</dt>
         <dd data-testid="summary-remarks">{{ form.controls.remarks.value.trim() }}</dd>
       }
     </dl>
+    @if (fee() !== '0.00') {
+      <p class="hint" data-testid="summary-fee-note">
+        The fee is returned only if a system failure stops the payment.
+      </p>
+    }
   </ng-template>
 </main>

@@ -86,11 +86,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: A signing key for this run only
-        run: echo "DJANGO_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n/+=')" > .env
+      - name: A signing key and an operator password for this run only
+        run: |
+          echo "DJANGO_SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n/+=')" > .env
+          operator="$(openssl rand -base64 24 | tr -d '\n/+=')"
+          echo "::add-mask::$operator"
+          echo "NOVABANK_OPERATOR_PASSWORD=$operator" >> .env
+          echo "NOVABANK_OPERATOR_PASSWORD=$operator" >> "$GITHUB_ENV"
       - name: Build and start the whole bank
         run: docker compose up --build --wait --wait-timeout 300
-      - name: Smoke test through nginx (app, API, Mailpit, pacs.008)
+      - name: Smoke test through nginx (app, API, Mailpit, pacs.008, pacs.002)
         run: python3 e2e/smoke.py
       - name: Container logs
         if: failure()

@@ -19,6 +19,7 @@ const beneficiary = (overrides: Partial<Beneficiary>): Beneficiary => ({
   status: 'ACTIVE',
   created_at: '2026-11-20T08:00:00+04:00',
   activated_at: '2026-11-20T08:05:00+04:00',
+  transfer_fee: '2.00',
   ...overrides,
 });
 

@@ -136,7 +136,7 @@ def test_the_same_rejection_delivered_five_times_at_once_refunds_once(sent):
     assert NetworkMessage.objects.filter(direction="IN").count() == 1
 
 
-def test_the_same_system_failure_five_times_at_once_gives_the_fee_back_once(sent):
+def test_the_same_system_failure_five_times_at_once_gives_the_fee_back_once(sent, mailoutbox):
     payment, account, _ = sent
     run_together([receive(answer(payment, "RJCT", "AB08")) for _ in range(5)])
     account.refresh_from_db()
@@ -145,6 +145,7 @@ def test_the_same_system_failure_five_times_at_once_gives_the_fee_back_once(sent
         Decimal("2.00"),
         Decimal("250.00"),
     ]
+    assert [m.subject for m in mailoutbox] == ["NovaBank: your payment wasn't accepted"]  # one email
 
 
 def test_accepted_and_rejected_at_once_exactly_one_wins(sent):

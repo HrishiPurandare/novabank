@@ -126,7 +126,7 @@ SIMPLE_JWT = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "NovaBank API",
     "DESCRIPTION": "Fictional banking API used as the system under test for a test-automation portfolio.",
-    "VERSION": "1.2.3",
+    "VERSION": "1.3.0",
     "SERVE_INCLUDE_SCHEMA": False,
     # The API description is public (like any documented API); the data behind it is not.
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
@@ -162,3 +162,4 @@ EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.Em
 EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "1025"))
 DEFAULT_FROM_EMAIL = "NovaBank <no-reply@novabank.example>"
+EMAIL_TIMEOUT = 10  # seconds: a hung mail server must not hold a request (and a worker) forever

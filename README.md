@@ -15,9 +15,9 @@ NovaBank is fictional. All customers, accounts and money are invented test data.
 
 | | |
 |---|---|
-| **What** | A fictional UAE bank: accounts, statements, beneficiaries with emailed codes, transfers with real limit rules, ISO 20022 `pacs.008` for payments to other banks |
+| **What** | A fictional UAE bank: accounts, statements, beneficiaries with emailed codes, transfers with real limit rules, ISO 20022 `pacs.008` out and `pacs.002` answers in, an AED 2.00 fee, late payments and a daily reconciliation |
 | **Stack** | Django 5.2 LTS + DRF · Angular 21 (signals, zoneless) · Postgres 17 · nginx · Docker Compose · Mailpit |
-| **Tests** | 197 API tests (+3 concurrency tests on real Postgres row locks) · 139 Angular unit tests · 30-check smoke test against the running containers |
+| **Tests** | 452 API tests (+8 that need real Postgres row locks) · 179 Angular unit tests · 34-check smoke test against the running containers |
 | **CI** | 4 jobs on every push: API on SQLite and Postgres, front end (format, tests, build), and the whole Docker stack + smoke test |
 | **Run it** | `docker compose up --build --wait` → http://localhost:8080 |
 
@@ -58,6 +58,10 @@ The tests earned their place. A few of the real bugs they found:
 | Dashboard (exact totals) and statements (filters in the URL, pagination, Dubai time) | ✅ |
 | Beneficiaries (add, emailed code, lock after 3 wrong codes) and transfers (review step, idempotent retries, plain-language limit errors) | ✅ |
 | Docker Compose: Postgres, API (gunicorn, DEBUG off), web (nginx, CSP), Mailpit for OTP emails | ✅ |
+| The other bank's answer (ISO 20022 `pacs.002`): applied once, refunds in the same transaction, flagged when it contradicts; operator endpoint and a simulator command | ✅ |
+| Payments page: status, expected date, five neutral rejection reasons, a "late" label | ✅ |
+| AED 2.00 fee to other banks: shown before you confirm, given back only after a system failure; result emails | ✅ |
+| Read-only staff views (flagged messages, unclassified reasons, late payments) and `manage.py reconcile` | ✅ |
 
 ## Run with Docker (the whole bank, one command)
 
@@ -71,6 +75,17 @@ docker compose up --build --wait
 | http://localhost:8080 | The bank. Log in as `sara@example.com` / `NovaBank-Demo-2026` (also `omar@`, `lina@`) |
 | http://localhost:8025 | Mailpit: the inbox that catches OTP emails |
 | http://localhost:8080/api/docs/ | API documentation (Swagger UI) |
+
+**Play the other bank.** A payment to another bank stays "On its way" until that bank answers. Answer it yourself (the reference is on the Payments page):
+
+```bash
+docker compose exec api python manage.py simulate_other_bank TRF... --status ACSC               # completed
+docker compose exec api python manage.py simulate_other_bank TRF... --status RJCT --reason AB08 # system failure: amount and fee back
+docker compose exec api python manage.py simulate_other_bank TRF... --status RJCT --reason AC01 # wrong account: amount back, fee kept
+docker compose exec api python manage.py reconcile --date 2026-12-10                            # does the day add up? exit 1 if not
+```
+
+The result email lands in Mailpit. The answer endpoint (`POST /api/network/pacs002/`) needs an operator: set your own `NOVABANK_OPERATOR_PASSWORD` in `.env` (there is no default).
 
 Production-like on purpose: DEBUG off, gunicorn, Postgres 17, real SMTP, non-root containers, strict security headers, ports bound to localhost only. Demo data is created on the first start. `docker compose down -v` removes everything, including the database.
 
@@ -124,7 +139,10 @@ CI builds the whole Docker stack on every push and runs the smoke test through n
 
 ## Limitations (on purpose, for now)
 
-- **Fictional bank, local only.** No real payment network: transfers to other banks produce a `pacs.008` message and stay `PENDING`; nothing settles them.
+- **Fictional bank, local only.** No real payment network: a payment to another bank produces a `pacs.008` and stays `PENDING` until someone answers for the other bank (simulator command or operator endpoint).
+- **No enquiry to the other bank yet** (`pacs.028`). A late payment is labelled, never refunded or resent by time; staff see it in the admin.
+- **Reconciliation runs when you run it.** A real bank would schedule it nightly. Result emails are sent after the commit; a crash between the two loses the email, never the refund (the app's status is the truth).
+- **The pacs.002 schema is a subset too**, checked against the official pacs.002.001.16 file.
 - **The pacs.008 schema is a subset** written from the published definition (real element names, order and data rules), not the official ISO file.
 - **Tokens are kept in `localStorage`** so tests can reuse a logged-in state. A production bank would use httpOnly cookies (the trade-off is documented in LEARN Part 5).
 - **The Docker stack is plain HTTP on localhost.** HTTPS-only settings (HSTS, secure cookies, SSL redirect) switch on with `NOVABANK_HTTPS=true` behind a TLS proxy.

@@ -1,6 +1,7 @@
 """Smoke test for the running Docker stack: the whole bank, through nginx, like a customer would use it.
 
     python3 e2e/smoke.py                      # against http://localhost:8080 and Mailpit on :8025
+    NOVABANK_OPERATOR_PASSWORD=... python3 e2e/smoke.py   # also the other bank's answers (operator)
     BASE_URL=... MAILPIT_URL=... python3 e2e/smoke.py
 
 Standard library only, so it runs on any machine or CI runner without installing anything.
@@ -26,6 +27,8 @@ BASE = os.getenv("BASE_URL", "http://localhost:8080").rstrip("/")
 MAILPIT = os.getenv("MAILPIT_URL", "http://localhost:8025").rstrip("/")
 PASSWORD = "NovaBank-Demo-2026"  # noqa: S105 - published password of the fictional demo customers
 PACS008 = "{urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08}"
+PACS002_NS = "urn:iso:std:iso:20022:tech:xsd:pacs.002.001.16"
+OPERATOR_PASSWORD = os.getenv("NOVABANK_OPERATOR_PASSWORD", "")  # never published: from the environment
 
 for _url in (BASE, MAILPIT):  # urllib also opens file:// URLs; only ever talk HTTP(S)
     if not _url.startswith(("http://", "https://")):
@@ -79,8 +82,8 @@ def uae_iban(bank_code: str, account_number: str) -> str:
     return f"AE{check:02d}{bban}"
 
 
-def login(email: str) -> str:
-    response = request("POST", f"{BASE}/api/auth/login/", body={"email": email, "password": PASSWORD})
+def login(email: str, password: str = PASSWORD) -> str:
+    response = request("POST", f"{BASE}/api/auth/login/", body={"email": email, "password": password})
     if response.status != 200:
         raise SystemExit(f"Cannot log in as {email}: HTTP {response.status} {response.text[:200]}")
     return response.json()["access"]
@@ -99,6 +102,42 @@ def otp_from_mailpit(to: str, beneficiary_name: str, timeout_s: float = 10) -> s
                 return match.group(1)
         time.sleep(0.5)
     return None
+
+
+def mail_containing(to: str, text: str, timeout_s: float = 10) -> dict | None:
+    """The first Mailpit message to `to` whose text contains `text` (emails go out after the commit)."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        search = request("GET", f"{MAILPIT}/api/v1/search?query=to:{to}").json()
+        for message in search.get("messages", []):
+            full = request("GET", f"{MAILPIT}/api/v1/message/{message['ID']}").json()
+            if text in full.get("Text", ""):
+                return full
+        time.sleep(0.5)
+    return None
+
+
+def pacs002(transfer: dict, status: str, reason: str) -> bytes:
+    """The other bank's answer, as it would send it (ISO 20022 pacs.002.001.16)."""
+    ref = transfer["reference"]
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="{PACS002_NS}"><FIToFIPmtStsRpt>
+<GrpHdr><MsgId>SMOKE-{uuid.uuid4().hex[:20]}</MsgId><CreDtTm>2026-12-10T12:00:00+04:00</CreDtTm></GrpHdr>
+<OrgnlGrpInfAndSts><OrgnlMsgId>MSG-{ref}</OrgnlMsgId><OrgnlMsgNmId>pacs.008.001.08</OrgnlMsgNmId></OrgnlGrpInfAndSts>
+<TxInfAndSts><OrgnlEndToEndId>{ref}</OrgnlEndToEndId><OrgnlUETR>{transfer["uetr"]}</OrgnlUETR>
+<TxSts>{status}</TxSts><StsRsnInf><Rsn><Cd>{reason}</Cd></Rsn></StsRsnInf></TxInfAndSts>
+</FIToFIPmtStsRpt></Document>""".encode()
+
+
+def deliver(token: str, xml: bytes) -> Response:
+    req = urllib.request.Request(f"{BASE}/api/network/pacs002/", data=xml, method="POST")  # noqa: S310
+    req.add_header("Content-Type", "application/xml")
+    req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310 - schemes checked above
+            return Response(resp.status, dict(resp.headers.items()), resp.read())
+    except urllib.error.HTTPError as err:
+        return Response(err.code, dict(err.headers.items()), err.read())
 
 
 def main() -> int:
@@ -244,6 +283,49 @@ def main() -> int:
     except ElementTree.ParseError as err:
         check(False, "pacs.008 is well-formed XML", str(err))
 
+    print("\nThe other bank answers (pacs.002 through the operator)")
+    if not OPERATOR_PASSWORD:
+        print("  SKIP  NOVABANK_OPERATOR_PASSWORD isn't set, so there is no operator to deliver answers")
+        return finish(report)
+    as_customer = deliver(sara, pacs002(transfer, "RJCT", "AB08"))
+    check(as_customer.status == 403, "a customer can't deliver an answer", str(as_customer.status))
+    operator = login("operator@novabank.example", OPERATOR_PASSWORD)
+
+    def balance() -> Decimal:
+        return Decimal(request("GET", f"{BASE}/api/accounts/{source['id']}/", token=sara).json()["balance"])
+
+    before = balance()
+    answered = deliver(operator, pacs002(transfer, "RJCT", "AB08"))
+    status = request("GET", f"{BASE}/api/transfers/{transfer['id']}/", token=sara).json()
+    check(
+        answered.status == 200
+        and balance() == before + Decimal("3.00")
+        and (status["status"], status["rejection"], status["fee_refunded"])
+        == ("REJECTED", "technical_problem", True),
+        "AB08 (system failure) gives AED 1.00 and the AED 2.00 fee back",
+        f"HTTP {answered.status}, {status.get('status')}, {status.get('fee_refunded')}",
+    )
+    email = mail_containing("sara@example.com", transfer["reference"])
+    check(
+        email is not None and email.get("Subject") == "NovaBank: your payment wasn't accepted",
+        "the customer gets the result email",
+    )
+
+    made = request(
+        "POST", f"{BASE}/api/transfers/", token=sara, headers={"Idempotency-Key": str(uuid.uuid4())},
+        body={"from_account": source["id"], "beneficiary": beneficiary, "amount": "1.00"},
+    )  # fmt: skip
+    if not check(made.status == 201, "a second AED 1.00 sent, to be refused", made.text[:200]):
+        return finish(report)
+    second = made.json()
+    before = balance()
+    answered = deliver(operator, pacs002(second, "RJCT", "AC01"))
+    status = request("GET", f"{BASE}/api/transfers/{second['id']}/", token=sara).json()
+    check(
+        answered.status == 200 and balance() == before + Decimal("1.00") and status["fee_refunded"] is False,
+        "AC01 (wrong account) gives AED 1.00 back and keeps the fee",
+        f"HTTP {answered.status}, fee_refunded {status.get('fee_refunded')}",
+    )
     return finish(report)
 
 

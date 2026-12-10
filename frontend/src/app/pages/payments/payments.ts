@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { catchError, map, of, switchMap } from 'rxjs';
 
 import { Account, PAGE_SIZE, Page, Transfer } from '../../core/models';
-import { STATUS_LABELS, rejectionText } from '../../core/payment-status';
+import { LATE_TEXT, STATUS_LABELS, refundText, rejectionText } from '../../core/payment-status';
 import { MoneyPipe } from '../../shared/money.pipe';
 
 /** The status pill reuses the beneficiary colours: green done, amber waiting, red refused. */
@@ -102,8 +102,12 @@ export class Payments {
     return this.accountNames().get(id) ?? '';
   }
 
+  readonly lateText = LATE_TEXT;
+
+  /** Why it was refused and where the money (and the fee, if it came back) went. */
   reason(payment: Transfer): string {
-    return rejectionText(payment.rejection);
+    const account = this.accountName(payment.from_account) || 'your account';
+    return `${rejectionText(payment.rejection)} ${refundText(payment, account)}`;
   }
 
   goToPage(page: number): void {

@@ -8,8 +8,8 @@ import { forkJoin } from 'rxjs';
 
 import { ApiProblem, toProblem } from '../../core/api-error';
 import { Account, Beneficiary, Page, Transfer as TransferResult } from '../../core/models';
-import { rejectionText } from '../../core/payment-status';
-import { toCents } from '../../shared/money';
+import { LATE_TEXT, refundText, rejectionText } from '../../core/payment-status';
+import { fromCents, toCents } from '../../shared/money';
 import { MoneyPipe } from '../../shared/money.pipe';
 
 /** Makes the Idempotency-Key. A token, so tests can supply predictable keys. */
@@ -81,12 +81,15 @@ export class Transfer implements OnInit {
         return 'Payment sent to the other bank';
     }
   });
-  readonly reason = computed(() => rejectionText(this.result()?.rejection ?? null));
-  /** The account the refund went to: the payment's own, not whatever the form shows now. */
-  readonly refundedTo = computed(() => {
-    const account = this.accounts().find((a) => a.id === this.result()?.from_account);
-    return account ? account.nickname || account.type_label : 'your account';
+  /** Why it was refused and where the money went: the payment's own account, not the form's. */
+  readonly reason = computed(() => {
+    const r = this.result();
+    if (!r) return '';
+    const account = this.accounts().find((a) => a.id === r.from_account);
+    const name = account ? account.nickname || account.type_label : 'your account';
+    return `${rejectionText(r.rejection)} ${refundText(r, name)}`;
   });
+  readonly lateText = LATE_TEXT;
   readonly toChoices = computed(() =>
     this.activeAccounts().filter((a) => a.id !== this.fromAccount()?.id),
   );
@@ -102,6 +105,17 @@ export class Transfer implements OnInit {
     return b ? { name: b.name, iban: b.iban_display } : null;
   });
 
+  /** The bank's own fee for this payee ("2.00" to another bank); own accounts are free. */
+  readonly fee = computed(() => {
+    const v = this.value();
+    if (v.destination === 'own') return '0.00';
+    return this.beneficiaries().find((b) => b.id === Number(v.beneficiary))?.transfer_fee ?? '0.00';
+  });
+  readonly total = computed(() => {
+    const amount = (this.value().amount ?? '').trim();
+    return AMOUNT.test(amount) ? fromCents(toCents(amount) + toCents(this.fee())) : '';
+  });
+
   /** Client-side checks are for quick feedback only; the API re-checks everything. */
   readonly amountError = computed(() => {
     const amount = (this.value().amount ?? '').trim();
@@ -111,8 +125,11 @@ export class Transfer implements OnInit {
     if (!AMOUNT.test(amount)) return 'Enter an amount like 250 or 250.50.';
     if (toCents(amount) === 0n) return 'The amount must be more than zero.';
     const from = this.fromAccount();
-    if (from && toCents(amount) > toCents(from.balance)) {
-      return 'That is more than the available balance.';
+    const fee = toCents(this.fee());
+    if (from && toCents(amount) + fee > toCents(from.balance)) {
+      if (fee === 0n) return 'That is more than the available balance.';
+      const money = (cents: bigint) => new MoneyPipe().transform(fromCents(cents));
+      return `You need ${money(toCents(amount) + fee)} for this payment, including the ${money(fee)} fee.`;
     }
     return null;
   });

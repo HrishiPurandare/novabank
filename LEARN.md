@@ -1269,3 +1269,79 @@ Then draw the test layers next to it: unit tests per box, the smoke test across 
 7. "A fictional UAE bank I built to test against: Django API, Angular app, Postgres, all in Docker. It has the hard parts of banking: no double payments, exact limits, emailed codes, ISO 20022 messages. Hundreds of tests in CI on every push, and they caught real bugs: a race condition only Postgres could show, and a failure path that left customers stuck."
 
 </details>
+
+---
+
+# Part 11: The other bank answers, the fee, late payments and reconciliation (1.3.0, 6-10 Dec 2026)
+
+A payment to another bank used to stop at "sent". Now the other bank answers (ISO 20022 `pacs.002`), the money comes back when it says no, a fee is charged and sometimes returned, a slow payment is labelled late, and a daily check proves money and messages agree.
+
+## 73. Key concepts
+
+| Concept | Where | In one line |
+|---|---|---|
+| One door | `payments/network.py` `receive_pacs002` | The endpoint and the simulator both go through it, so the rules can't differ |
+| Applied once | `_apply` steps 3-7 | Locks (customer, account, payment), then the MsgId: same bytes = duplicate, other bytes = refused |
+| Refund in the same transaction | `_reject` | A REJECTED payment without its refund line can't exist; the database checks it too |
+| Decide once, store it | `reasons.py`, `rejection_cause` | The reason table can change tomorrow; old payments keep their stored cause and texts |
+| Neutral reasons | `customer_reason`, `emails.py` | RR04 (compliance) reads exactly like MS03 or an unknown code, on screen and in email |
+| Fee outside the limits | `services._execute`, `rules.transfer_fee` | Amount + fee must be there; limits count the amount only; a replay never charges again |
+| After-commit email | `transaction.on_commit` in `_apply` | A rolled-back answer sends nothing; a dead mail server never undoes a refund |
+| Late is a label | `rules.is_late` | Pending at 00:00 Dubai after the settlement date; nothing is stored, nothing is refunded |
+| Reconciliation | `reconciliation.py`, `manage.py reconcile` | Facts per payment, one pure `check`, so faults the database refuses can still be tested |
+
+## 74. Read it, in this order
+
+1. `backend/payments/reasons.py` (60 lines): the code table and the five customer reasons.
+2. `backend/payments/network.py`: `receive_pacs002`, then `_apply`, `_after_final`, `_reject`.
+3. `backend/payments/models.py`: the Transfer check constraints, read as sentences.
+4. `backend/payments/emails.py` and `frontend/src/app/core/payment-status.ts`: the same words twice.
+5. `backend/payments/reconciliation.py`: `check` first, then `reconcile`.
+6. Tests: `test_fees.py`, `test_result_emails.py`, `test_late.py`, `test_reconcile.py`, `test_concurrency.py` (Postgres).
+
+## 75. Run it
+
+```bash
+docker compose up --build --wait
+# pay a beneficiary at another bank in the app, copy the reference from Payments, then:
+docker compose exec api python manage.py simulate_other_bank TRF... --status RJCT --reason AB08
+docker compose exec api python manage.py reconcile --date "$(date +%F)"
+```
+
+Open the statement (fee line on top, then the two refund lines), the Payments page and Mailpit (http://localhost:8025).
+
+## 76. Break it
+
+1. In `_reject`, move `transfer.save(...)` above the refund line. Which test fails, and which database constraint would have stopped it in production?
+2. Remove `transaction.on_commit` and call `emails.send_result` directly. Which test fails, and what would a customer get after a rolled-back answer?
+3. Add `"RR04": "account_blocked"` to `SHOWN_FOR_CODE`. Which test catches it, and why is that a compliance problem?
+4. In `is_late`, compare `now.date()` instead of the Dubai date. Which edge test fails?
+5. Change a refund line's amount in the database (`docker compose exec db psql ...`), then run `reconcile` for that day.
+
+## 77. Explain it
+
+| Question | Short answer |
+|---|---|
+| Why store the cause instead of reading the reason table each time? | So a table change can't rewrite history: old payments keep their fee result, texts and constraints |
+| Why is the fee refund a separate line? | Statement lines are never edited, and each line's running balance stays right |
+| How do you stop five identical answers refunding five times? | Row locks in a fixed order, then the stored MsgId; the parallel test sends five at once on Postgres |
+| Why send the email after the commit? | Before the commit, a rollback would have told the customer something that never happened |
+| Why is a late payment never refunded automatically? | Silence isn't "no": the other bank may have paid. Refunding would pay twice |
+| What does reconciliation catch that constraints can't? | Amounts that disagree, lines without a payment, a final status without its message, a missing sent message |
+
+## 78. Quiz
+
+1. A pacs.002 with RJCT and AB08 arrives twice with the same MsgId. What happens each time, and how many emails go out?
+2. The same payment then gets RJCT with AC01 under a new MsgId. Outcome, and why?
+3. A payment was made Monday at 15:00 Dubai. When is it late?
+4. Name three faults `reconcile` reports.
+
+<details>
+<summary>Answers</summary>
+
+1. First: applied, amount and fee back, one email after the commit. Second: duplicate, no effect, no email.
+2. Flagged (`reason_conflict`): AC01 is on the other side of "system failure" from the stored cause, so the fee decision would change. Nothing moves; staff decide.
+3. Settlement date is Tuesday (after the 14:00 cut-off), so it is late from Wednesday 00:00 Dubai.
+4. Any three of: refund of another amount, refund line without a rejected payment, fee line without its payment, a final status without its applied pacs.002, a missing stored pacs.008, a wrong fee line or fee refund.
+
+</details>

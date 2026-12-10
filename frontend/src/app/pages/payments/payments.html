@@ -55,10 +55,7 @@
                     <span data-testid="payment-payee">{{ p.creditor_name }}</span>
                     <code class="small" data-testid="payment-reference">{{ p.reference }}</code>
                     @if (p.status === 'REJECTED') {
-                      <span class="reason" data-testid="payment-reason"
-                        >{{ reason(p) }} {{ p.amount | money: p.currency }} is back in
-                        {{ accountName(p.from_account) || 'your account' }}.</span
-                      >
+                      <span class="reason" data-testid="payment-reason">{{ reason(p) }}</span>
                     }
                   </td>
                   <td role="cell" class="col-from" data-testid="payment-from">
@@ -73,7 +70,9 @@
                     <span [class]="statusClass[p.status]" data-testid="payment-status">{{
                       statusLabel[p.status]
                     }}</span>
-                    @if (p.status === 'PENDING' && p.settlement_date) {
+                    @if (p.status === 'PENDING' && p.is_late) {
+                      <span class="late small" data-testid="payment-late">{{ lateText }}</span>
+                    } @else if (p.status === 'PENDING' && p.settlement_date) {
                       <span class="muted small" data-testid="payment-expected"
                         >Expected by {{ p.settlement_date | date: 'EEE d MMM' }}</span
                       >

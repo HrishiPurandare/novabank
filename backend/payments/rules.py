@@ -36,6 +36,17 @@ def transfer_fee(iban: str) -> Decimal:
     return Decimal(settings.NOVABANK["LOCAL_TRANSFER_FEE"])
 
 
+def is_late(transfer, now: datetime) -> bool:
+    """Still on its way at 00:00 Dubai after its settlement date (BR-301, approved Q4). A label only:
+    a late payment keeps counting towards the limits and is never refunded or resent by time (BR-302)."""
+    return (
+        transfer.kind == "LOCAL"
+        and transfer.status == "PENDING"
+        and transfer.settlement_date is not None
+        and now.astimezone(DUBAI).date() > transfer.settlement_date
+    )
+
+
 def start_of_day(now: datetime) -> datetime:
     """Midnight in Dubai: a customer's "day" is their local day, not UTC's."""
     local = now.astimezone(DUBAI)

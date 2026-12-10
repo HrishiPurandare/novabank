@@ -44,6 +44,9 @@ const payment = (overrides: Partial<Transfer> = {}): Transfer => ({
   settlement_date: '2026-12-09',
   status_changed_at: '2026-12-08T21:30:00Z',
   rejection: null,
+  fee: '0.00',
+  fee_refunded: null,
+  is_late: false,
   ...overrides,
 });
 
@@ -169,6 +172,30 @@ describe('Payments page', () => {
   ] as const)('a rejection for %s says why and where the money went', async (rejection, why) => {
     await openWith(page([payment({ status: 'REJECTED', rejection: rejection as Rejection })]));
     expect(cell(rows()[0], 'payment-reason')).toBe(`${why} AED 250.00 is back in Everyday.`);
+  });
+
+  it.each([
+    [true, 'AED 250.00 and the AED 2.00 fee are back in Everyday.'],
+    [false, "AED 250.00 is back in Everyday. The AED 2.00 fee isn't returned."],
+    [null, 'AED 250.00 is back in Everyday.'],
+  ] as const)('fee_refunded=%s: says what happened to the fee', async (back, says) => {
+    await openWith(
+      page([
+        payment({ status: 'REJECTED', rejection: 'not_accepted', fee: '2.00', fee_refunded: back }),
+      ]),
+    );
+    expect(cell(rows()[0], 'payment-reason')).toBe(
+      `The other bank didn't accept this payment. ${says}`,
+    );
+  });
+
+  it('a late payment shows the late text instead of the expected date', async () => {
+    await openWith(page([payment({ is_late: true })]));
+    expect(cell(rows()[0], 'payment-status')).toBe('On its way');
+    expect(cell(rows()[0], 'payment-late')).toBe(
+      "This is taking longer than usual and we don't have the result yet. Please don't send it again.",
+    );
+    expect(rows()[0].querySelector('[data-testid="payment-expected"]')).toBeNull();
   });
 
   it('without the account names it still says the money is back', async () => {

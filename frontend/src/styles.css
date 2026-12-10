@@ -405,6 +405,13 @@ label.inline input {
   margin-top: 0.25rem;
   max-width: 48ch;
 }
+/* Late is a label, not a status (F3): amber text, 7:1 on white, never a red "failed". */
+.late {
+  display: block;
+  margin-top: 0.25rem;
+  max-width: 48ch;
+  color: #93370d;
+}
 /* On a phone five columns don't fit (the reference can't wrap): each payment becomes a stacked row,
    date, payee and amount, account, status. The template's ARIA roles keep it a table for VoiceOver. */
 @media (max-width: 640px) {
