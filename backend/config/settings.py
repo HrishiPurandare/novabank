@@ -139,6 +139,8 @@ NOVABANK = {
     "NEW_BENEFICIARY_LIMIT": "10000.00",
     "NEW_BENEFICIARY_HOURS": 24,
     "MAX_BENEFICIARIES": 100,
+    # Per payment to another UAE bank (policy: fees-and-charges). Own-account and NovaBank payments are free.
+    "LOCAL_TRANSFER_FEE": "2.00",
     "OTP_MINUTES": 5,
     "OTP_MAX_ATTEMPTS": 3,
     # `simulate_other_bank` can complete or refund any payment: on only where asked (compose, dev, tests).

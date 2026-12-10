@@ -89,8 +89,8 @@ def test_transfer_to_another_bank_is_pending_and_only_debits(auth_api, current, 
     body = response.json()
     assert body["kind"] == "LOCAL" and body["status"] == "PENDING"
     assert uuid.UUID(body["uetr"]).version == 4  # the end-to-end id a pacs.008 message carries
-    assert balance(current) == Decimal("79700.00")
-    assert Transaction.objects.count() == 1
+    assert balance(current) == Decimal("79698.00")  # AED 300.00 and the AED 2.00 fee (F4)
+    assert Transaction.objects.count() == 2
 
 
 # ---------- money rules ----------
@@ -181,7 +181,7 @@ def test_a_remark_up_to_140_characters_is_kept_whole(auth_api, current, make_ben
         auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1.00", remarks=remark
     )
     assert response.status_code == 201, response.content
-    line = Transaction.objects.get()
+    line = Transaction.objects.get(category="TRANSFER_OUT")  # the fee line is the other one
     assert line.description == f"Transfer to Fatima Noor: {remark}" and fits_its_column(line)
 
 
@@ -192,7 +192,7 @@ def test_the_longest_name_and_the_longest_remark_fit_together(auth_api, current,
         auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1.00", remarks=remark
     )
     assert response.status_code == 201, response.content
-    line = Transaction.objects.get()
+    line = Transaction.objects.get(category="TRANSFER_OUT")  # the fee line is the other one
     assert line.description == f"Transfer to {name}: {remark}" and fits_its_column(line)
 
 

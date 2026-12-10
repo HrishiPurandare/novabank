@@ -213,7 +213,8 @@ def test_the_migration_gives_earlier_payments_their_settlement_date(django_user_
 
     executor = MigrationExecutor(connection)  # reload: the graph state changed
     executor.migrate(AFTER)
-    local, own = Transfer.objects.get(pk=made["LOCAL"]), Transfer.objects.get(pk=made["OWN"])
+    then = executor.loader.project_state(AFTER).apps.get_model("payments", "Transfer")  # columns of 0005
+    local, own = then.objects.get(pk=made["LOCAL"]), then.objects.get(pk=made["OWN"])
     assert local.settlement_date == datetime(2026, 11, 30).date()  # Monday
     assert own.settlement_date is None
     assert local.status_changed_at == local.created_at == own.status_changed_at

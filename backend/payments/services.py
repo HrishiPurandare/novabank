@@ -160,8 +160,14 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
         raise TransferRejected("account_frozen", "This account is frozen. Please contact the bank.")
     if no_such_account or (to_account and to_account.status != Account.Status.ACTIVE):
         raise TransferRejected("destination_unavailable", "The destination account can't receive payments.")
-    if from_account.balance < amount:
-        raise TransferRejected("insufficient_funds", "Not enough money in this account.")
+    fee = rules.transfer_fee(creditor_iban)  # outside both limits: they count the amount only
+    if from_account.balance < amount + fee:
+        raise TransferRejected(
+            "insufficient_funds",
+            f"You need AED {amount + fee:,.2f} for this payment, including the AED {fee:,.2f} fee."
+            if fee
+            else "Not enough money in this account.",
+        )
     if kind != Transfer.Kind.OWN:
         remaining = rules.daily_limit() - rules.sent_today(user, now)
         if amount > remaining:
@@ -195,6 +201,23 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
         reference=f"{reference}D",
         created_at=now,
     )
+    fee_debit = None
+    if fee:
+        # After the amount, at the same time: newest first shows the fee on top, and both running
+        # balances are right. Its text doesn't name the payee, so a search for the payee finds one line.
+        from_account.balance -= fee
+        from_account.save(update_fields=["balance"])
+        fee_debit = Transaction.objects.create(
+            account=from_account,
+            direction=Transaction.Direction.DEBIT,
+            category=Transaction.Category.FEE,
+            amount=fee,
+            balance_after=from_account.balance,
+            description=f"Transfer fee {reference}",
+            counterparty="NovaBank",
+            reference=f"{reference}F",
+            created_at=now,
+        )
     credit = None
     if to_account:
         to_account.balance += amount
@@ -226,6 +249,8 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
         request_fingerprint=request_hash,
         debit=debit,
         credit=credit,
+        fee=fee,
+        fee_debit=fee_debit,
         created_at=now,
         status_changed_at=now,
         settlement_date=iso20022.settlement_date(now) if kind == Transfer.Kind.LOCAL else None,

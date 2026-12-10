@@ -19,6 +19,10 @@ All notable changes to NovaBank. Dates are when the work was done.
 - **Payments page (`/payments`, nav link "Payments"):** every payment, newest first, in pages of 20: Dubai date and time, payee, reference, account, amount and status ("On its way", "Completed", "Not accepted, refunded"). A payment on its way to another bank says when it is expected; a rejected one says why in one of five neutral sentences and where the money went back. On a phone each payment is a stacked row.
 - The statement can be filtered on **Refund**. The confirmation after sending says when a payment to another bank is expected, and a repeat of a request whose payment was since refused says "Not accepted, refunded" with the reason, never "sent".
 
+- **AED 2.00 fee on a payment to another UAE bank** (`NOVABANK["LOCAL_TRANSFER_FEE"]`); own-account and NovaBank payments stay free. The account needs the amount plus the fee ("You need AED 102.00 for this payment, including the AED 2.00 fee."). The fee is its own `FEE` statement line ("Transfer fee TRF…"), written after the amount so it shows on top; it is not in the pacs.008 amount (`ChrgBr` stays `SLEV`) and counts towards neither limit. A repeated request never charges it again.
+- **The fee comes back only when a system failure stopped the payment** (the stored cause `SYSTEM`), as a second refund line (`…FR`) after the amount, in the same transaction. Any other reason, an unknown code included, keeps it. Payments made before this release have fee 0.00 and get none back. The database refuses a fee without its line, a fee refund without a system failure, a system failure without its fee refund, and a fee line that is another line of the payment.
+- The payment API shows `fee` and `fee_refunded` (true, false, or null when not rejected or free); beneficiaries show `transfer_fee`.
+
 ### Security
 - **Nobody can register with an `@novabank.example` address**, so no customer can take the operator's.
 - **A new password ends every session made with the old one** (`CHECK_REVOKE_TOKEN`): access tokens stop working at once.
@@ -29,7 +33,7 @@ All notable changes to NovaBank. Dates are when the work was done.
 - Another customer's payment, and its pacs.008, answer 404 exactly like a payment that doesn't exist.
 - Parallel deliveries on Postgres (the same rejection five times refunds once; accepted and rejected at once, exactly one wins; a rejection during a payment from the same account and during an incoming one never deadlocks), green 10 times in a row.
 
-Slices 3 to 6 of the 4-16 Dec plan (F2a to F2d). Migrations `banking/0003`, `payments/0004` and `0005` were run on a Postgres volume filled by 1.2.3, and 1.2.3 still runs on the new schema (every new column is nullable or has a database default), so a rollback of the code alone is safe. After such a rollback, 1.2.3's `seed --reset` fails on payments with stored messages: delete those messages first.
+Slices 3 to 7 of the 4-16 Dec plan (F2a to F2d, F4a). Migrations `banking/0003`, `payments/0004` and `0005` were run on a Postgres volume filled by 1.2.3, and 1.2.3 still runs on the new schema (every new column is nullable or has a database default), so a rollback of the code alone is safe. After such a rollback, 1.2.3's `seed --reset` fails on payments with stored messages: delete those messages first. Migration `payments/0007` (the fee) keeps old code able to pay, but **don't process rejections while rolled back**: old code doesn't give the fee back, so the database refuses a system-failure rejection of a payment that carried a fee. Nothing moves, and the message can be delivered again after rolling forward.
 
 ## [1.2.3] - 2026-12-07
 

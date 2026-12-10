@@ -104,7 +104,9 @@ def test_the_same_request_sent_five_times_at_once_pays_once(user, make_account):
 
 @pytest.fixture
 def sent(user, make_account):
-    """A payment of AED 250.00 to another bank, from an account that keeps AED 750.00."""
+    """A payment of AED 250.00 to another bank; the account keeps AED 748.00 after the AED 2.00 fee.
+
+    The rejections below use AC04 (payee's side): the amount comes back, the fee doesn't."""
     account = make_account(user, balance="1000.00")
     payee = Beneficiary.objects.create(
         owner=user, name="Fatima Noor", iban="AE070331234567890123456", status="ACTIVE",
@@ -129,10 +131,20 @@ def test_the_same_rejection_delivered_five_times_at_once_refunds_once(sent):
     results = run_together([receive(answer(payment, "RJCT", "AC04")) for _ in range(5)])
     assert sorted(r[1].outcome for r in results) == ["applied"] + ["duplicate"] * 4
     account.refresh_from_db()
-    assert (
-        account.balance == Decimal("1000.00") and Transaction.objects.filter(category="REFUND").count() == 1
-    )
+    # AC04 is the payee's side: the amount comes back, the AED 2.00 fee stays (F4).
+    assert account.balance == Decimal("998.00") and Transaction.objects.filter(category="REFUND").count() == 1
     assert NetworkMessage.objects.filter(direction="IN").count() == 1
+
+
+def test_the_same_system_failure_five_times_at_once_gives_the_fee_back_once(sent):
+    payment, account, _ = sent
+    run_together([receive(answer(payment, "RJCT", "AB08")) for _ in range(5)])
+    account.refresh_from_db()
+    assert account.balance == Decimal("1000.00")
+    assert sorted(Transaction.objects.filter(category="REFUND").values_list("amount", flat=True)) == [
+        Decimal("2.00"),
+        Decimal("250.00"),
+    ]
 
 
 def test_accepted_and_rejected_at_once_exactly_one_wins(sent):
@@ -143,8 +155,8 @@ def test_accepted_and_rejected_at_once_exactly_one_wins(sent):
     account.refresh_from_db()
     refunded = Transaction.objects.filter(category="REFUND").count()
     assert (payment.status, refunded, account.balance) in [
-        ("COMPLETED", 0, Decimal("750.00")),
-        ("REJECTED", 1, Decimal("1000.00")),
+        ("COMPLETED", 0, Decimal("748.00")),
+        ("REJECTED", 1, Decimal("998.00")),
     ]
 
 
@@ -159,7 +171,8 @@ def test_a_rejection_during_a_payment_from_the_same_account_never_deadlocks(sent
     )
     assert all(r is not None and r[0] == "ok" for r in results), results  # a deadlock would leave None
     account.refresh_from_db()
-    assert account.balance == Decimal("1000.00") - Decimal("700.00")
+    # Either order: 748.00 + 250.00 back - 700.00 - its 2.00 fee.
+    assert account.balance == Decimal("296.00")
 
 
 def test_a_rejection_during_an_incoming_payment_never_deadlocks(sent, make_user, make_account):
@@ -179,4 +192,4 @@ def test_a_rejection_during_an_incoming_payment_never_deadlocks(sent, make_user,
     )
     assert all(r is not None and r[0] == "ok" for r in results), results
     account.refresh_from_db()
-    assert account.balance == Decimal("750.00") + Decimal("250.00") + Decimal("100.00")
+    assert account.balance == Decimal("748.00") + Decimal("250.00") + Decimal("100.00")

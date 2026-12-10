@@ -89,8 +89,9 @@ def test_an_operator_delivers_a_rejection_and_the_money_comes_back(operator, pay
     assert response.status_code == 200
     assert response.json() == {"outcome": "applied", "reference": transfer.reference, "status": "REJECTED"}
     everyday.refresh_from_db()
+    # AC04 keeps the AED 2.00 fee (F4): only the amount comes back.
     assert (
-        everyday.balance == Decimal("80000.00") and Transaction.objects.filter(category="REFUND").count() == 1
+        everyday.balance == Decimal("79998.00") and Transaction.objects.filter(category="REFUND").count() == 1
     )
 
 

@@ -608,6 +608,11 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        transfer_fee:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
       required:
       - activated_at
       - created_at
@@ -616,6 +621,7 @@ components:
       - id
       - name
       - status
+      - transfer_fee
     BeneficiaryRequest:
       type: object
       properties:
@@ -991,6 +997,15 @@ components:
           oneOf:
           - $ref: '#/components/schemas/RejectionEnum'
           - $ref: '#/components/schemas/NullEnum'
+        fee:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        fee_refunded:
+          type: boolean
+          nullable: true
+          readOnly: true
       required:
       - amount
       - beneficiary
@@ -998,6 +1013,8 @@ components:
       - creditor_iban
       - creditor_name
       - currency
+      - fee
+      - fee_refunded
       - from_account
       - id
       - kind

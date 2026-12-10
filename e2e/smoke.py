@@ -184,8 +184,8 @@ def main() -> int:
     # the bank answers insufficient_funds first, and the limit check below would fail for the wrong reason.
     source = max((a for a in accounts if a["status"] == "ACTIVE"), key=lambda a: Decimal(a["balance"]))
     if not check(
-        Decimal(source["balance"]) > Decimal("10000.01"),
-        "precondition: an account with more than AED 10,000.01",
+        Decimal(source["balance"]) >= Decimal("10002.01"),  # AED 10,000.01 plus the AED 2.00 fee
+        "precondition: an account with at least AED 10,002.01",
         f"richest has {source['balance']}; reseed the demo data",
     ):
         return finish(report)
@@ -212,10 +212,11 @@ def main() -> int:
         "the same Idempotency-Key replays it instead of paying twice",
     )
     after = request("GET", f"{BASE}/api/accounts/{source['id']}/", token=sara).json()
-    expected = str(Decimal(source["balance"]) - Decimal("1.00"))  # money is never a float, here either
+    # AED 1.00 and the AED 2.00 fee for another bank. Money is never a float, here either.
+    expected = str(Decimal(source["balance"]) - Decimal("3.00"))
     check(
         after["balance"] == expected,
-        "the balance went down by exactly AED 1.00 (once)",
+        "the balance went down by exactly AED 1.00 and the AED 2.00 fee (once)",
         f"{after['balance']} != {expected}",
     )
     statement = request(

@@ -94,6 +94,15 @@ class Transfer(models.Model):
     refund = models.OneToOneField(
         Transaction, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
+    # The fee charged with this payment: 0.00 when free, and for payments made before fees (db_default).
+    fee = models.DecimalField(max_digits=14, decimal_places=2, default=0, db_default=0)
+    fee_debit = models.OneToOneField(
+        Transaction, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    # Only when a system failure stopped the payment (the stored cause), decided with the rejection.
+    fee_refund = models.OneToOneField(
+        Transaction, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -121,6 +130,32 @@ class Transfer(models.Model):
             models.CheckConstraint(
                 condition=~models.Q(refund=models.F("debit")) & ~models.Q(refund=models.F("credit")),
                 name="refund_is_its_own_line",
+            ),
+            # F4. Stored values only, never a reason code: the code table can change without a migration.
+            models.CheckConstraint(
+                condition=models.Q(fee__gt=0, fee_debit__isnull=False)
+                | models.Q(fee=0, fee_debit__isnull=True),
+                name="fee_charged_if_and_only_if_fee_line",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status="REJECTED", rejection_cause="SYSTEM", fee__gt=0, fee_refund__isnull=False
+                )
+                | (
+                    ~models.Q(status="REJECTED", rejection_cause="SYSTEM", fee__gt=0)
+                    & models.Q(fee_refund__isnull=True)
+                ),
+                name="fee_back_if_and_only_if_system_failure",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(fee_debit=models.F("debit"))
+                & ~models.Q(fee_debit=models.F("credit"))
+                & ~models.Q(fee_refund=models.F("debit"))
+                & ~models.Q(fee_refund=models.F("credit"))
+                & ~models.Q(fee_refund=models.F("refund"))
+                & ~models.Q(fee_refund=models.F("fee_debit"))
+                & ~models.Q(fee_debit=models.F("refund")),
+                name="fee_lines_are_their_own",
             ),
         ]
 

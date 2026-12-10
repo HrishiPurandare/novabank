@@ -16,6 +16,8 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.db.models import Sum
 
+from banking.iban import NOVABANK_BANK_CODE
+
 DUBAI = ZoneInfo("Asia/Dubai")
 
 
@@ -25,6 +27,13 @@ def daily_limit() -> Decimal:
 
 def new_beneficiary_limit() -> Decimal:
     return Decimal(settings.NOVABANK["NEW_BENEFICIARY_LIMIT"])
+
+
+def transfer_fee(iban: str) -> Decimal:
+    """AED 2.00 to another UAE bank; nothing to any NovaBank account (bank code 999)."""
+    if iban[4:7] == NOVABANK_BANK_CODE:
+        return Decimal("0.00")
+    return Decimal(settings.NOVABANK["LOCAL_TRANSFER_FEE"])
 
 
 def start_of_day(now: datetime) -> datetime:

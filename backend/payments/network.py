@@ -166,7 +166,32 @@ def _reject(transfer: Transfer, account: Account, reason_code: str, now: datetim
     transfer.reason_code = reason_code
     transfer.rejection_cause = reasons.classify(reason_code)
     transfer.status_changed_at = now
-    transfer.save(update_fields=["refund", "status", "reason_code", "rejection_cause", "status_changed_at"])
+    if transfer.rejection_cause == Transfer.Cause.SYSTEM and transfer.fee > 0:
+        # A system failure isn't the customer's fault: the fee comes back too, as its own line after the
+        # amount. Any other cause keeps it (approved 2026-12-03, Q2); a payment from before fees has none.
+        account.balance += transfer.fee
+        account.save(update_fields=["balance"])
+        transfer.fee_refund = Transaction.objects.create(
+            account=account,
+            direction=Transaction.Direction.CREDIT,
+            category=Transaction.Category.REFUND,
+            amount=transfer.fee,
+            balance_after=account.balance,
+            description=f"Refund: transfer fee {transfer.reference}",
+            counterparty="NovaBank",
+            reference=f"{transfer.reference}FR",
+            created_at=now,
+        )
+    transfer.save(
+        update_fields=[
+            "refund",
+            "fee_refund",
+            "status",
+            "reason_code",
+            "rejection_cause",
+            "status_changed_at",
+        ]
+    )
 
 
 def _store(xml, digest, report, transfer, outcome, detail, received_by, now) -> NetworkMessage:
