@@ -1,17 +1,72 @@
-<header class="topbar">
-  <a routerLink="/" class="brand" data-testid="brand">NovaBank</a>
-  @if (auth.isLoggedIn()) {
-    <nav class="nav" aria-label="Main">
-      <a routerLink="/accounts" routerLinkActive="active" data-testid="nav-accounts">Accounts</a>
-      <a routerLink="/transfer" routerLinkActive="active" data-testid="nav-transfer">Send money</a>
-      <a routerLink="/payments" routerLinkActive="active" data-testid="nav-payments">Payments</a>
-      <a routerLink="/beneficiaries" routerLinkActive="active" data-testid="nav-beneficiaries"
-        >Beneficiaries</a
-      >
-      <a routerLink="/settings/limits" routerLinkActive="active" data-testid="nav-limits">Limits</a>
-    </nav>
-    <span class="who" data-testid="user-name">{{ auth.user()?.full_name }}</span>
-    <button type="button" class="link" (click)="logout()" data-testid="logout">Log out</button>
-  }
-</header>
-<router-outlet />
+<a class="skip-link" href="#content" data-testid="skip-link">Skip to content</a>
+@if (auth.isLoggedIn()) {
+  <div class="frame">
+    <header class="sidebar">
+      <div class="sidebar-top">
+        <a routerLink="/" class="brand" data-testid="brand">
+          <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 19V5l8 9V5M12 14l8 5V5" />
+          </svg>
+          NovaBank
+        </a>
+        <button
+          type="button"
+          class="menu-button"
+          aria-label="Menu"
+          aria-controls="main-menu"
+          [attr.aria-expanded]="menuOpen()"
+          (click)="menuOpen.set(!menuOpen())"
+          data-testid="menu-button"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            @if (menuOpen()) {
+              <path d="M6 6l12 12M18 6L6 18" />
+            } @else {
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            }
+          </svg>
+        </button>
+      </div>
+      <div id="main-menu" class="menu" [class.open]="menuOpen()">
+        <nav class="nav" aria-label="Main">
+          <a routerLink="/accounts" routerLinkActive="active" data-testid="nav-accounts"
+            >Accounts</a
+          >
+          <a routerLink="/payments" routerLinkActive="active" data-testid="nav-payments"
+            >Payments</a
+          >
+          <a routerLink="/transfer" routerLinkActive="active" data-testid="nav-transfer"
+            >Send money</a
+          >
+          <a routerLink="/beneficiaries" routerLinkActive="active" data-testid="nav-beneficiaries"
+            >Beneficiaries</a
+          >
+          <a routerLink="/settings/limits" routerLinkActive="active" data-testid="nav-limits"
+            >Limits</a
+          >
+        </nav>
+        <div class="account-box">
+          <span class="who" data-testid="user-name">{{ auth.user()?.full_name }}</span>
+          <button type="button" class="secondary" (click)="logout()" data-testid="logout">
+            Log out
+          </button>
+        </div>
+      </div>
+    </header>
+    <div class="content" id="content" tabindex="-1">
+      <router-outlet />
+    </div>
+  </div>
+} @else {
+  <header class="topbar">
+    <a routerLink="/" class="brand" data-testid="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 19V5l8 9V5M12 14l8 5V5" />
+      </svg>
+      NovaBank
+    </a>
+  </header>
+  <div class="content" id="content" tabindex="-1">
+    <router-outlet />
+  </div>
+}

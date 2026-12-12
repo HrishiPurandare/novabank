@@ -1,49 +1,175 @@
+/* The app frame: a sidebar from 1024 px, a top bar with a menu button below that (decision D4). */
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: -100px;
+  z-index: 10;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--gulf);
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: var(--space-4);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: #fff;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: var(--radius-control);
+  background: #fff;
+  fill: none;
+  stroke: var(--gulf);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .topbar {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1.5rem;
-  background: var(--brand);
+  min-height: 64px;
+  padding: 0 var(--space-5);
+  background: var(--gulf-deep);
+}
+.content {
+  min-width: 0;
+  outline: none;
+}
+.sidebar {
+  background: var(--gulf-deep);
   color: #fff;
 }
-.brand {
-  color: #fff;
-  font-weight: 700;
-  text-decoration: none;
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 0 var(--space-4) 0 var(--space-5);
+}
+.menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-color: rgb(255 255 255 / 0.35);
+}
+.menu-button:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+.menu-button svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.sidebar :focus-visible,
+.topbar :focus-visible {
+  outline-color: #fff;
+}
+.menu {
+  display: none;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+.menu.open {
+  display: block;
 }
 .nav {
   display: flex;
-  gap: 1rem;
-  margin-right: auto;
-  margin-left: 1rem;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 .nav a {
-  color: rgba(255, 255, 255, 0.8);
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  color: rgb(255 255 255 / 0.82);
+  font-weight: 500;
   text-decoration: none;
-  padding: 0.2rem 0;
-  border-bottom: 2px solid transparent;
+}
+.nav a:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
 }
 .nav a.active {
+  background: rgb(255 255 255 / 0.14);
   color: #fff;
-  border-bottom-color: #fff;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 #fff; /* not colour alone: a bar marks the current page */
 }
-@media (max-width: 640px) {
-  .topbar {
-    flex-wrap: wrap;
-  }
-  .nav {
-    order: 3;
-    width: 100%;
-    margin: 0;
-    flex-wrap: wrap; /* five links don't fit one line at 375 px: the last one was cut off */
-    row-gap: 0.25rem;
-  }
+.account-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid rgb(255 255 255 / 0.16);
 }
 .who {
-  opacity: 0.9;
+  padding-left: var(--space-3);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
-.link {
-  background: none;
-  border: 1px solid rgba(255, 255, 255, 0.6);
+.account-box button {
+  margin: 0;
+  background: transparent;
   color: #fff;
+  border-color: rgb(255 255 255 / 0.45);
+}
+.account-box button:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+@media (min-width: 1024px) {
+  .frame {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  .sidebar-top {
+    min-height: 72px;
+  }
+  .menu-button {
+    display: none;
+  }
+  .menu {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .account-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .content {
+    padding: 0 var(--space-6);
+  }
+  .content > :first-child {
+    max-width: 1120px;
+  }
 }
