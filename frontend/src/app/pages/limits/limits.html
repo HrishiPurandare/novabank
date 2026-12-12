@@ -1,0 +1,136 @@
+<main class="card">
+  <h1>Limits</h1>
+
+  <div role="status">
+    @if (notice()) {
+      <p class="notice" data-testid="limits-notice">{{ notice() }}</p>
+    }
+  </div>
+
+  @switch (state()) {
+    @case ('loading') {
+      <p data-testid="limits-loading">Loading your limits…</p>
+    }
+    @case ('error') {
+      <p class="error" role="alert" data-testid="limits-error">We couldn't load your limits.</p>
+      <button type="button" (click)="load()" data-testid="limits-retry">Try again</button>
+    }
+    @case ('ready') {
+      @if (limits(); as l) {
+        <h2>Daily limit for payments to other people</h2>
+        <dl class="summary" data-testid="limits-summary">
+          <dt>Daily limit</dt>
+          <dd data-testid="limits-daily">{{ l.daily_limit | money }}</dd>
+          <dt>Used today</dt>
+          <dd data-testid="limits-used">{{ l.used_today | money }}</dd>
+          <dt>Left today</dt>
+          <dd data-testid="limits-left">{{ l.left_today | money }}</dd>
+        </dl>
+        <p class="hint">
+          Transfers between your own accounts don't count. The day starts at midnight, Dubai time.
+        </p>
+
+        @if (l.scheduled; as raise) {
+          <div class="notice" data-testid="limits-scheduled">
+            <p>
+              Your limit changes to {{ raise.amount | money }} on
+              {{ dubaiTime(raise.starts_at) }} (Dubai time). Until then it stays
+              {{ l.daily_limit | money }}.
+            </p>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="cancelling()"
+              (click)="cancelRaise()"
+              data-testid="limits-cancel"
+            >
+              {{ cancelling() ? 'Cancelling…' : 'Cancel this raise' }}
+            </button>
+          </div>
+        }
+
+        @if (waiting(); as w) {
+          <section class="otp-panel" data-testid="limits-otp-panel">
+            <p data-testid="limits-otp-intro">
+              We emailed you a 6-digit code. Your limit is still {{ l.daily_limit | money }} until
+              you enter the code.
+            </p>
+            <p class="hint" data-testid="limits-otp-when">
+              @if (w.kind === 'RAISE') {
+                The new limit starts 12 hours after you confirm.
+              } @else {
+                The new limit applies as soon as you confirm.
+                @if (l.scheduled; as raise) {
+                  This also cancels your raise to {{ raise.amount | money }}.
+                }
+              }
+            </p>
+            <form [formGroup]="otpForm" (ngSubmit)="confirm()" novalidate data-testid="otp-form">
+              <label for="limit-otp">Code to change your limit to {{ w.amount | money }}</label>
+              <input
+                id="limit-otp"
+                formControlName="otp"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                #otpInput
+                [attr.aria-invalid]="otp.touched && otp.invalid"
+                aria-describedby="limit-otp-error"
+                data-testid="otp-input"
+              />
+              @if (otp.touched && otp.invalid) {
+                <p class="field-error" id="limit-otp-error" data-testid="otp-format-error">
+                  The code is 6 digits.
+                </p>
+              }
+              @if (otpError()) {
+                <p class="error" role="alert" data-testid="otp-error">{{ otpError() }}</p>
+              }
+              <div class="row-actions">
+                <button type="submit" [disabled]="otpBusy()" data-testid="otp-submit">
+                  {{ otpBusy() ? 'Checking…' : 'Confirm' }}
+                </button>
+                <button type="button" class="secondary" (click)="later()" data-testid="otp-cancel">
+                  Not now
+                </button>
+              </div>
+            </form>
+          </section>
+        } @else {
+          <section>
+            <h2>Change your daily limit</h2>
+            <form [formGroup]="form" (ngSubmit)="ask()" novalidate data-testid="limits-form">
+              <label for="limit-amount">New daily limit (AED)</label>
+              <input
+                id="limit-amount"
+                formControlName="amount"
+                inputmode="numeric"
+                autocomplete="off"
+                [attr.aria-invalid]="amountError() !== null"
+                aria-describedby="limit-amount-hint limit-amount-error"
+                data-testid="limits-amount"
+              />
+              <p class="hint" id="limit-amount-hint">
+                From AED 0 to {{ l.maximum | money }}, in whole dirhams. We email you a code to
+                confirm. A higher limit starts 12 hours after you confirm; a lower one at once.
+              </p>
+              @if (amountError()) {
+                <p class="field-error" id="limit-amount-error" data-testid="limits-amount-error">
+                  {{ amountError() }}
+                </p>
+              }
+              @if (requestError()) {
+                <p class="error" role="alert" data-testid="limits-request-error">
+                  {{ requestError() }}
+                </p>
+              }
+              <button type="submit" [disabled]="asking()" data-testid="limits-submit">
+                {{ asking() ? 'Sending…' : 'Send me a code' }}
+              </button>
+            </form>
+          </section>
+        }
+      }
+    }
+  }
+</main>

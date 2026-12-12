@@ -8,6 +8,7 @@
       <a routerLink="/beneficiaries" routerLinkActive="active" data-testid="nav-beneficiaries"
         >Beneficiaries</a
       >
+      <a routerLink="/settings/limits" routerLinkActive="active" data-testid="nav-limits">Limits</a>
     </nav>
     <span class="who" data-testid="user-name">{{ auth.user()?.full_name }}</span>
     <button type="button" class="link" (click)="logout()" data-testid="logout">Log out</button>

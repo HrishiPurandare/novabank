@@ -40,5 +40,11 @@ export const routes: Routes = [
     title: 'Payments · NovaBank',
     loadComponent: () => import('./pages/payments/payments').then((m) => m.Payments),
   },
+  {
+    path: 'settings/limits',
+    canActivate: [authGuard],
+    title: 'Limits · NovaBank',
+    loadComponent: () => import('./pages/limits/limits').then((m) => m.Limits),
+  },
   { path: '**', redirectTo: 'accounts' },
 ];

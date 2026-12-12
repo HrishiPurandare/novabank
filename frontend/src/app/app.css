@@ -35,6 +35,8 @@
     order: 3;
     width: 100%;
     margin: 0;
+    flex-wrap: wrap; /* five links don't fit one line at 375 px: the last one was cut off */
+    row-gap: 0.25rem;
   }
 }
 .who {

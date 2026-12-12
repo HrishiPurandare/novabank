@@ -7,7 +7,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 
 import { ApiProblem, toProblem } from '../../core/api-error';
-import { Account, Beneficiary, Page, Transfer as TransferResult } from '../../core/models';
+import { Account, Beneficiary, Limits, Page, Transfer as TransferResult } from '../../core/models';
 import { LATE_TEXT, refundText, rejectionText } from '../../core/payment-status';
 import { fromCents, toCents } from '../../shared/money';
 import { MoneyPipe } from '../../shared/money.pipe';
@@ -134,8 +134,12 @@ export class Transfer implements OnInit {
     return null;
   });
 
+  /** The customer's own limit, for the hint only. Its own call: if it fails, the hint goes, never the form. */
+  readonly limits = signal<Limits | null>(null);
+
   ngOnInit(): void {
     this.load();
+    this.loadLimits();
   }
 
   load(): void {
@@ -209,6 +213,7 @@ export class Transfer implements OnInit {
           }
           // A clear "no": nothing happened. Back to the form; the next Review makes a new key.
           this.step.set('form');
+          this.loadLimits(); // a refusal may be the daily limit: show what is really left
         },
       });
   }
@@ -238,6 +243,14 @@ export class Transfer implements OnInit {
     this.http.get<Page<Account>>('/api/accounts/').subscribe({
       next: (page) => this.accounts.set(page.results),
       error: () => undefined, // the transfer itself succeeded; stale balances are not an error
+    });
+    this.loadLimits();
+  }
+
+  private loadLimits(): void {
+    this.http.get<Limits>('/api/limits/').subscribe({
+      next: (data) => this.limits.set(data),
+      error: () => this.limits.set(null), // drop a hint that may now be out of date
     });
   }
 }

@@ -101,10 +101,13 @@
             {{ p.fields['amount'] || p.fields['remarks'] || p.message }}
           </p>
         }
-        <p class="hint">
-          Daily limit AED 50,000 across your accounts (not counting transfers between them). New
-          beneficiaries: AED 10,000 in the first 24 hours.
-        </p>
+        @if (limits(); as l) {
+          <p class="hint" data-testid="transfer-limit-hint">
+            Daily limit {{ l.daily_limit | money }}: you can send {{ l.left_today | money }} more
+            today (transfers between your accounts don't count).
+          </p>
+        }
+        <p class="hint">New beneficiaries: AED 10,000 in the first 24 hours.</p>
         <button type="submit" data-testid="transfer-review">Review</button>
       </form>
     }

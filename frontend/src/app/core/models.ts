@@ -108,3 +108,25 @@ export type TransferStatus = 'PENDING' | 'COMPLETED' | 'REJECTED';
 
 export type Rejection =
   'account_not_found' | 'account_closed' | 'account_blocked' | 'technical_problem' | 'not_accepted';
+
+/** GET /api/limits/: the customer's own daily limit (payments to other people only). */
+export interface Limits {
+  daily_limit: string;
+  used_today: string;
+  /** Never below "0.00". */
+  left_today: string;
+  maximum: string;
+  /** A raise that hasn't started yet; it can be cancelled without a code. */
+  scheduled: { id: number; amount: string; starts_at: string } | null;
+}
+
+/** A request to change the daily limit. A raise starts 12 h after its code; a lowering at once. */
+export interface LimitChange {
+  id: number;
+  kind: 'RAISE' | 'LOWER';
+  amount: string;
+  status: 'WAITING_FOR_CODE' | 'EXPIRED' | 'SCHEDULED' | 'ACTIVE' | 'CANCELLED' | 'REPLACED';
+  created_at: string;
+  expires_at: string;
+  effective_at: string | null;
+}

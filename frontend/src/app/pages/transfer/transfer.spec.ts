@@ -143,7 +143,66 @@ describe('Transfer page', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.match('/api/limits/'); // the hint's own call; tests about it answer it themselves
+    http.verify();
+  });
+
+  it("shows the customer's own daily limit and what is left today", async () => {
+    await open();
+    http.expectOne('/api/limits/').flush({
+      daily_limit: '10000.00',
+      used_today: '7500.00',
+      left_today: '2500.00',
+      maximum: '250000.00',
+      scheduled: null,
+    });
+    await stable();
+    expect(text('transfer-limit-hint')).toBe(
+      "Daily limit AED 10,000.00: you can send AED 2,500.00 more today (transfers between your accounts don't count).",
+    );
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('AED 50,000');
+  });
+
+  it('leaves the limit out of the hint, never the form, when it cannot be loaded', async () => {
+    await open();
+    http.expectOne('/api/limits/').flush(null, { status: 500, statusText: 'x' });
+    await stable();
+    expect(el('transfer-limit-hint')).toBeNull();
+    expect(el('transfer-review')).not.toBeNull();
+  });
+
+  it('refreshes what is left today after a send, and after a refusal', async () => {
+    const limits = (left: string) => ({
+      daily_limit: '10000.00',
+      used_today: '0.00',
+      left_today: left,
+      maximum: '250000.00',
+      scheduled: null,
+    });
+    await open();
+    http.expectOne('/api/limits/').flush(limits('10000.00'));
+    await type('transfer-amount', '250');
+    await click('transfer-review');
+    await click('transfer-confirm');
+    transferRequest().flush(result());
+    answerBalances();
+    http.expectOne('/api/limits/').flush(limits('9750.00'));
+    await stable();
+    await click('transfer-another');
+    expect(text('transfer-limit-hint')).toContain('you can send AED 9,750.00 more today');
+
+    await type('transfer-amount', '300'); // the bank refuses it (in this test) for the daily limit
+    await click('transfer-review');
+    await click('transfer-confirm');
+    transferRequest().flush(
+      { code: 'daily_limit_exceeded', detail: 'This would exceed your daily limit.' },
+      { status: 400, statusText: 'x' },
+    );
+    http.expectOne('/api/limits/').flush(limits('500.00'));
+    await stable();
+    expect(text('transfer-limit-hint')).toContain('you can send AED 500.00 more today');
+  });
 
   it('offers only active accounts and confirmed beneficiaries', async () => {
     await open();
