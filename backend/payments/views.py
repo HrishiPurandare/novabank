@@ -1,5 +1,7 @@
 import re
+from decimal import Decimal
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -9,12 +11,15 @@ from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from payments import iso20022, network, services
+from payments import iso20022, limits, network, rules, services
 from payments.errors import TransferRejected
 from payments.models import Beneficiary, Transfer
 from payments.serializers import (
     BeneficiarySerializer,
     ConfirmSerializer,
+    LimitChangeRequestSerializer,
+    LimitChangeSerializer,
+    LimitsSerializer,
     TransferRequestSerializer,
     TransferSerializer,
 )
@@ -56,7 +61,9 @@ class BeneficiaryConfirm(APIView):
         beneficiary = get_object_or_404(Beneficiary, pk=pk, owner=request.user)
         serializer = ConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.confirm_beneficiary(beneficiary, serializer.validated_data["otp"], timezone.now())
+        beneficiary = services.confirm_beneficiary(
+            beneficiary, serializer.validated_data["otp"], timezone.now()
+        )
         return Response(BeneficiarySerializer(beneficiary).data)
 
 
@@ -193,3 +200,55 @@ class Pacs002Delivery(APIView):
         if result.detail:
             body["errors"] = result.detail
         return Response(body, ANSWER_STATUS[result.code])
+
+
+# ---------- daily limit (F5a) ----------
+
+
+class Limits(APIView):
+    """Your daily limit, what you've used today (payments to other people only) and what's left."""
+
+    @extend_schema(responses=LimitsSerializer)
+    def get(self, request):
+        now = timezone.now()
+        limit = rules.daily_limit(request.user, now)
+        used = rules.sent_today(request.user, now)
+        data = {
+            "daily_limit": limit,
+            "used_today": used,
+            "left_today": max(limit - used, Decimal("0")),
+            "maximum": Decimal(settings.NOVABANK["MAX_DAILY_LIMIT"]),
+            "scheduled": rules.scheduled_raise(request.user, now),
+        }
+        return Response(LimitsSerializer(data).data)
+
+
+class LimitChangeList(APIView):
+    """Ask for a new daily limit. Emails a 6-digit code; nothing changes until it is confirmed."""
+
+    @extend_schema(request=LimitChangeRequestSerializer, responses={201: LimitChangeSerializer})
+    def post(self, request):
+        serializer = LimitChangeRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        change = limits.request_change(request.user, serializer.validated_data["amount"], timezone.now())
+        return Response(LimitChangeSerializer(change).data, status=status.HTTP_201_CREATED)
+
+
+class LimitChangeConfirm(APIView):
+    """Confirm with the emailed code. A raise starts 12 h later, a lowering at once. 3 wrong codes cancel."""
+
+    @extend_schema(request=ConfirmSerializer, responses=LimitChangeSerializer)
+    def post(self, request, pk: int):
+        serializer = ConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        change = limits.confirm_change(request.user, pk, serializer.validated_data["otp"], timezone.now())
+        return Response(LimitChangeSerializer(change).data)
+
+
+class LimitChangeCancel(APIView):
+    """Cancel a raise that hasn't started yet. No code needed: the limit in force doesn't change."""
+
+    @extend_schema(request=None, responses=LimitChangeSerializer)
+    def post(self, request, pk: int):
+        change = limits.cancel_change(request.user, pk, timezone.now())
+        return Response(LimitChangeSerializer(change).data)

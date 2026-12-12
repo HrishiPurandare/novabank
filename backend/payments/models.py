@@ -211,3 +211,59 @@ class NetworkMessage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.direction} {self.kind} {self.msg_id}"
+
+
+class LimitChange(models.Model):
+    """A customer's request to change their daily limit (F5). Never deleted: only state and times move.
+
+    The limit in force is worked out from these rows and the time (`rules.daily_limit`), so nothing has
+    to run at the moment a raise starts. What the customer sees (SCHEDULED, ACTIVE, EXPIRED) follows from
+    `state` and the times; see `status_at`.
+    """
+
+    class Kind(models.TextChoices):
+        RAISE = "RAISE"  # starts 12 h after its code is confirmed
+        LOWER = "LOWER"  # applies the moment its code is confirmed
+
+    class State(models.TextChoices):
+        WAITING_FOR_CODE = "WAITING_FOR_CODE"
+        CONFIRMED = "CONFIRMED"
+        CANCELLED = "CANCELLED"  # wrong codes, outdated, cancelled by the customer, or lowered over
+        REPLACED = "REPLACED"  # a later raise was confirmed before this one started
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="limit_changes"
+    )
+    kind = models.CharField(max_length=5, choices=Kind.choices)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    state = models.CharField(max_length=16, choices=State.choices, default=State.WAITING_FOR_CODE)
+    created_at = models.DateTimeField()
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    effective_at = models.DateTimeField(null=True, blank=True)  # when the new limit starts
+    ended_at = models.DateTimeField(null=True, blank=True)  # cancelled or replaced at
+    otp_hash = models.CharField(max_length=64)
+    otp_expires_at = models.DateTimeField()
+    otp_attempts = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gte=0, amount__lte=250000), name="limit_change_amount_in_range"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(state="CONFIRMED")
+                | models.Q(confirmed_at__isnull=False, effective_at__isnull=False),
+                name="confirmed_limit_change_has_its_times",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} to {self.amount} ({self.state})"
+
+    def status_at(self, now) -> str:
+        if self.state == self.State.WAITING_FOR_CODE:
+            return "EXPIRED" if now > self.otp_expires_at else "WAITING_FOR_CODE"
+        if self.state == self.State.CONFIRMED:
+            return "SCHEDULED" if self.effective_at > now else "ACTIVE"
+        return self.state

@@ -1,6 +1,7 @@
 """Transfer limits from NovaBank's published policy (the text the NovaAsk chatbot answers from):
 
-- "The default daily limit ... is AED 50,000 per customer, across all accounts."
+- "The default daily limit ... is AED 50,000 per customer, across all accounts." Each customer can change
+  their own, from AED 0 to 250,000 (F5).
 - "Transfers to a newly added beneficiary are limited to AED 10,000 during the first 24 hours after the
   beneficiary is confirmed with the OTP." Counted per IBAN, so re-adding a payee resets nothing.
 - A payment the other bank rejected counts towards neither: the money came back (approved 2026-12-03, Q1).
@@ -21,8 +22,29 @@ from banking.iban import NOVABANK_BANK_CODE
 DUBAI = ZoneInfo("Asia/Dubai")
 
 
-def daily_limit() -> Decimal:
-    return Decimal(settings.NOVABANK["DAILY_LIMIT"])
+def daily_limit(user, now: datetime) -> Decimal:
+    """The customer's limit at `now`: their newest confirmed change that has started, else the default.
+
+    A raise starts 12 h after its code; a lowering at once. Nothing runs when a raise starts: it is
+    simply the newest row whose `effective_at` has passed (F5, BR-503 and BR-504).
+    """
+    from payments.models import LimitChange
+
+    in_force = (
+        LimitChange.objects.filter(owner=user, state=LimitChange.State.CONFIRMED, effective_at__lte=now)
+        .order_by("-effective_at", "-id")
+        .first()
+    )
+    return in_force.amount if in_force else Decimal(settings.NOVABANK["DAILY_LIMIT"])
+
+
+def scheduled_raise(user, now: datetime):
+    """A confirmed raise that hasn't started yet, or None. There is at most one (BR-505)."""
+    from payments.models import LimitChange
+
+    return LimitChange.objects.filter(
+        owner=user, kind=LimitChange.Kind.RAISE, state=LimitChange.State.CONFIRMED, effective_at__gt=now
+    ).first()
 
 
 def new_beneficiary_limit() -> Decimal:

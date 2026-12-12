@@ -61,15 +61,30 @@ def add_beneficiary(user, *, name: str, iban: str, nickname: str, now: datetime)
 
 
 def confirm_beneficiary(beneficiary: Beneficiary, code: str, now: datetime) -> Beneficiary:
-    """No transaction on purpose: a wrong attempt must be saved even though we return an error."""
+    """Locks the beneficiary, so codes sent at once are checked one after another: at most 3 are compared.
+
+    A wrong attempt is committed before the error goes back (raising inside the transaction would roll
+    the attempt back). Before 1.4.0 there was no lock, and five guesses at once could all read 0 attempts.
+    """
+    with transaction.atomic():
+        beneficiary = Beneficiary.objects.select_for_update().filter(pk=beneficiary.pk).first()
+        if beneficiary is None:  # deleted after the view found it
+            raise NotFound("Beneficiary not found.")
+        error = _check_beneficiary_code(beneficiary, code, now)
+    if error:
+        raise error
+    return beneficiary
+
+
+def _check_beneficiary_code(beneficiary: Beneficiary, code: str, now: datetime) -> TransferRejected | None:
     if beneficiary.status == Beneficiary.Status.ACTIVE:
-        raise TransferRejected("already_active", "This beneficiary is already confirmed.")
+        return TransferRejected("already_active", "This beneficiary is already confirmed.")
     if beneficiary.status == Beneficiary.Status.LOCKED:
-        raise TransferRejected(
+        return TransferRejected(
             "otp_locked", "Too many wrong codes. Delete this beneficiary and add it again."
         )
     if now > beneficiary.otp_expires_at:
-        raise TransferRejected(
+        return TransferRejected(
             "otp_expired", "This code has expired. Delete the beneficiary and add it again."
         )
     if not otp.matches(beneficiary.id, code, beneficiary.otp_hash):
@@ -78,16 +93,16 @@ def confirm_beneficiary(beneficiary: Beneficiary, code: str, now: datetime) -> B
             beneficiary.status = Beneficiary.Status.LOCKED
         beneficiary.save(update_fields=["otp_attempts", "status"])
         if beneficiary.status == Beneficiary.Status.LOCKED:
-            raise TransferRejected(
+            return TransferRejected(
                 "otp_locked", "Too many wrong codes. Delete this beneficiary and add it again."
             )
         left = settings.NOVABANK["OTP_MAX_ATTEMPTS"] - beneficiary.otp_attempts
-        raise TransferRejected("otp_invalid", f"That code is wrong. {left} attempt(s) left.")
+        return TransferRejected("otp_invalid", f"That code is wrong. {left} attempt(s) left.")
     beneficiary.status = Beneficiary.Status.ACTIVE
     beneficiary.activated_at = now
     beneficiary.otp_hash = ""
     beneficiary.save(update_fields=["status", "activated_at", "otp_hash"])
-    return beneficiary
+    return None
 
 
 # ---------- transfers ----------
@@ -169,11 +184,13 @@ def _execute(user, data: dict, key: str, request_hash: str, now: datetime) -> Tr
             else "Not enough money in this account.",
         )
     if kind != Transfer.Kind.OWN:
-        remaining = rules.daily_limit() - rules.sent_today(user, now)
+        remaining = rules.daily_limit(user, now) - rules.sent_today(user, now)
         if amount > remaining:
             raise TransferRejected(
                 "daily_limit_exceeded",
-                f"This would exceed your daily limit. You can send AED {remaining:,.2f} more today.",
+                # Never a negative amount: a limit lowered below today's use leaves AED 0.00 (BR-507).
+                f"This would exceed your daily limit. You can send AED {max(remaining, Decimal('0')):,.2f} "
+                "more today.",
             )
     if beneficiary and rules.in_cooling_off(beneficiary, now):
         remaining = rules.new_beneficiary_limit() - rules.sent_to_iban_in_last_24_hours(

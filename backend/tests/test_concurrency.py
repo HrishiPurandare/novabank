@@ -194,3 +194,88 @@ def test_a_rejection_during_an_incoming_payment_never_deadlocks(sent, make_user,
     assert all(r is not None and r[0] == "ok" for r in results), results
     account.refresh_from_db()
     assert account.balance == Decimal("748.00") + Decimal("250.00") + Decimal("100.00")
+
+
+# ---------- OTP guesses and limit changes (F5a) ----------
+
+
+class CountChecks:
+    """Wraps otp.matches to count how many codes were really compared."""
+
+    def __init__(self, monkeypatch):
+        from payments import otp
+
+        self.calls = 0
+        self.lock = threading.Lock()
+        real = otp.matches
+
+        def counting(*args, **kwargs):
+            with self.lock:
+                self.calls += 1
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(otp, "matches", counting)
+
+
+def a_wrong_code(right: str) -> str:
+    return "000000" if right != "000000" else "111111"
+
+
+def test_five_wrong_limit_codes_at_once_are_checked_at_most_three_times(user, mailoutbox, monkeypatch):
+    import re
+
+    from payments import limits
+    from payments.models import LimitChange
+
+    change = limits.request_change(user, Decimal("10000"), timezone.now())
+    wrong = a_wrong_code(re.search(r"is (\d{6})", mailoutbox[-1].body).group(1))
+    checks = CountChecks(monkeypatch)
+    results = run_together(
+        [lambda: limits.confirm_change(user, change.pk, wrong, timezone.now()) for _ in range(5)]
+    )
+    assert checks.calls == 3
+    assert sorted(r[1] for r in results) == ["otp_invalid", "otp_invalid"] + ["otp_locked"] * 3
+    change.refresh_from_db()
+    assert change.state == LimitChange.State.CANCELLED and change.otp_attempts == 3
+
+
+def test_five_wrong_payee_codes_at_once_are_checked_at_most_three_times(user, mailoutbox, monkeypatch):
+    import re
+
+    beneficiary = services.add_beneficiary(
+        user, name="Fatima Noor", iban="AE070331234567890123456", nickname="", now=timezone.now()
+    )
+    wrong = a_wrong_code(re.search(r"is (\d{6})", mailoutbox[-1].body).group(1))
+    checks = CountChecks(monkeypatch)
+    results = run_together(
+        [lambda: services.confirm_beneficiary(beneficiary, wrong, timezone.now()) for _ in range(5)]
+    )
+    assert checks.calls == 3
+    assert sorted(r[1] for r in results) == ["otp_invalid", "otp_invalid"] + ["otp_locked"] * 3
+    beneficiary.refresh_from_db()
+    assert beneficiary.status == Beneficiary.Status.LOCKED and beneficiary.otp_attempts == 3
+
+
+def test_a_lowering_confirmed_during_a_payment_uses_the_old_or_the_new_limit(user, make_account, mailoutbox):
+    import re
+
+    from payments import limits, rules
+
+    account = make_account(user, balance="100000.00")
+    payee = Beneficiary.objects.create(
+        owner=user, name="Fatima Noor", iban="AE070331234567890123456", status="ACTIVE",
+        activated_at=timezone.now() - timedelta(days=3),
+    )  # fmt: skip
+    change = limits.request_change(user, Decimal("10000"), timezone.now())
+    code = re.search(r"is (\d{6})", mailoutbox[-1].body).group(1)
+    results = run_together(
+        [
+            lambda: limits.confirm_change(user, change.pk, code, timezone.now()),
+            transfer(
+                user, "during", from_account=account.id, beneficiary=payee.id, amount=Decimal("30000.00")
+            ),
+        ]
+    )
+    assert results[0][0] == "ok", results  # the lowering always applies
+    assert results[1] in [("ok", results[1][1]), ("rejected", "daily_limit_exceeded")], results
+    assert rules.daily_limit(user, timezone.now()) == Decimal("10000.00")

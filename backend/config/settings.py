@@ -131,11 +131,19 @@ SPECTACULAR_SETTINGS = {
     # The API description is public (like any documented API); the data behind it is not.
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "COMPONENT_SPLIT_REQUEST": True,
+    # Two models now have a `kind`: keep the transfer's schema name, so generated clients don't break.
+    "ENUM_NAME_OVERRIDES": {
+        "KindEnum": "payments.models.Transfer.Kind",
+        "LimitChangeKindEnum": "payments.models.LimitChange.Kind",
+    },
 }
 
 # NovaBank's published limits (data/policies in the NovaAsk chatbot say the same).
 NOVABANK = {
-    "DAILY_LIMIT": os.getenv("NOVABANK_DAILY_LIMIT", "50000.00"),
+    "DAILY_LIMIT": os.getenv("NOVABANK_DAILY_LIMIT", "50000.00"),  # until the customer changes their own
+    "MAX_DAILY_LIMIT": "250000.00",  # policy: "can be raised up to AED 250,000"
+    "LIMIT_RAISE_HOURS": 12,  # a raise starts this long after its code is confirmed; a lowering at once
+    "LIMIT_REQUESTS_PER_DAY": 5,  # per customer per Dubai day, raises and lowerings counted separately
     "NEW_BENEFICIARY_LIMIT": "10000.00",
     "NEW_BENEFICIARY_HOURS": 24,
     "MAX_BENEFICIARIES": 100,
@@ -162,4 +170,4 @@ EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.Em
 EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "1025"))
 DEFAULT_FROM_EMAIL = "NovaBank <no-reply@novabank.example>"
-EMAIL_TIMEOUT = 10  # seconds: a hung mail server must not hold a request (and a worker) forever
+EMAIL_TIMEOUT = 5  # seconds: a limit request emails while holding the customer lock, so keep it short

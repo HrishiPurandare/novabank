@@ -364,6 +364,106 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
           description: ''
+  /api/limits/:
+    get:
+      operationId: limits_retrieve
+      description: Your daily limit, what you've used today (payments to other people
+        only) and what's left.
+      tags:
+      - limits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Limits'
+          description: ''
+  /api/limits/changes/:
+    post:
+      operationId: limits_changes_create
+      description: Ask for a new daily limit. Emails a 6-digit code; nothing changes
+        until it is confirmed.
+      tags:
+      - limits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LimitChangeRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LimitChangeRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LimitChangeRequestRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LimitChange'
+          description: ''
+  /api/limits/changes/{id}/cancel/:
+    post:
+      operationId: limits_changes_cancel_create
+      description: 'Cancel a raise that hasn''t started yet. No code needed: the limit
+        in force doesn''t change.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - limits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LimitChange'
+          description: ''
+  /api/limits/changes/{id}/confirm/:
+    post:
+      operationId: limits_changes_confirm_create
+      description: Confirm with the emailed code. A raise starts 12 h later, a lowering
+        at once. 3 wrong codes cancel.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - limits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConfirmRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConfirmRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LimitChange'
+          description: ''
   /api/network/pacs002/:
     post:
       operationId: network_pacs002_create
@@ -708,6 +808,97 @@ components:
         * `OWN` - Own
         * `INTERNAL` - Internal
         * `LOCAL` - Local
+    LimitChange:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/LimitChangeKindEnum'
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
+          description: WAITING_FOR_CODE, EXPIRED, SCHEDULED, ACTIVE, CANCELLED or
+            REPLACED
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+        effective_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - amount
+      - created_at
+      - effective_at
+      - expires_at
+      - id
+      - kind
+      - status
+    LimitChangeKindEnum:
+      enum:
+      - RAISE
+      - LOWER
+      type: string
+      description: |-
+        * `RAISE` - Raise
+        * `LOWER` - Lower
+    LimitChangeRequestRequest:
+      type: object
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,7}(?:\.\d{0,2})?$
+          description: 'The new daily limit: whole dirhams, 0 to 250,000. 0 blocks
+            payments to other people.'
+      required:
+      - amount
+    Limits:
+      type: object
+      properties:
+        daily_limit:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        used_today:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        left_today:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          description: Never below 0
+        maximum:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        scheduled:
+          allOf:
+          - $ref: '#/components/schemas/ScheduledRaise'
+          nullable: true
+          description: A raise that hasn't started yet
+      required:
+      - daily_limit
+      - left_today
+      - maximum
+      - scheduled
+      - used_today
     NullEnum:
       enum:
       - null
@@ -837,6 +1028,22 @@ components:
         * `account_blocked` - account_blocked
         * `technical_problem` - technical_problem
         * `not_accepted` - not_accepted
+    ScheduledRaise:
+      type: object
+      properties:
+        id:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+        starts_at:
+          type: string
+          format: date-time
+      required:
+      - amount
+      - id
+      - starts_at
     TokenObtainPair:
       type: object
       properties:

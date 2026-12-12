@@ -4,6 +4,10 @@ from payments.views import (
     BeneficiaryConfirm,
     BeneficiaryDetail,
     BeneficiaryList,
+    LimitChangeCancel,
+    LimitChangeConfirm,
+    LimitChangeList,
+    Limits,
     Pacs002Delivery,
     TransferDetail,
     TransferList,
@@ -22,4 +26,10 @@ transfer_urls = [
 ]
 network_urls = [
     path("pacs002/", Pacs002Delivery.as_view(), name="network-pacs002"),
+]
+limit_urls = [
+    path("", Limits.as_view(), name="limits"),
+    path("changes/", LimitChangeList.as_view(), name="limit-change-list"),
+    path("changes/<int:pk>/confirm/", LimitChangeConfirm.as_view(), name="limit-change-confirm"),
+    path("changes/<int:pk>/cancel/", LimitChangeCancel.as_view(), name="limit-change-cancel"),
 ]

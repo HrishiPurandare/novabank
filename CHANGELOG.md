@@ -4,6 +4,20 @@ All notable changes to NovaBank. Dates are when the work was done.
 
 ## [Unreleased]
 
+### Added
+- **Customers can change their own daily limit, from AED 0 to 250,000 (API only for now; the Limits page follows).** Every change needs the emailed 6-digit code (approved 2026-12-03, "OTP always"). A raise starts exactly 12 hours after its code is confirmed; a lowering applies the moment it is confirmed and cancels a raise that hasn't started. A newly confirmed raise replaces one still waiting, and a waiting raise can be cancelled without a code. At confirmation the direction is checked again against the limit in force, so an old code can't undo a newer change (`limit_request_outdated`). At most 5 raise and, separately, 5 lowering requests per customer per Dubai day (`too_many_requests`); a request whose code email failed isn't kept or counted. Codes for a limit and for a payee never work for each other. Each change is a `LimitChange` row (`payments/0008`) that is never deleted; the limit in force is worked out from the rows and the time, so nothing runs when a raise starts. Endpoints: `GET /api/limits/` (limit, used today, left, maximum, scheduled raise), `POST /api/limits/changes/`, `POST /api/limits/changes/{id}/confirm/`, `POST /api/limits/changes/{id}/cancel/`. Someone else's request is "not found". Emails after a confirmed raise (when it starts), a lowering (the new limit) and a cancelled raise (it was done without a code, so the customer is told), sent after the commit. Two lowerings confirmed at almost the same moment: the one confirmed last is the one in force.
+
+### Fixed
+- **Five wrong payee codes sent at once could all be checked.** Confirming a payee now locks it, and each wrong attempt is committed before the answer, so at most 3 codes are compared before it locks.
+- **"You can send AED -x more today" can no longer appear.** A limit lowered below today's payments leaves AED 0.00.
+- A payee deleted while its code was being confirmed gave a server error; it is now "not found".
+
+### Changed
+- `EMAIL_TIMEOUT` is 5 seconds (was 10): a limit request emails its code while holding the customer lock.
+
+### Rollback note
+- Code before this release ignores `LimitChange`: a customer who lowered their limit would be back at AED 50,000. Fix forward rather than rolling back.
+
 ## [1.3.0] - 2026-12-10
 
 ### Added

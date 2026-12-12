@@ -1,4 +1,4 @@
-"""The customer's email when the other bank's answer changes a payment's status (F4b).
+"""The customer's emails after a change: a payment's status (F4b) and their daily limit (F5a).
 
 The words are the screen's (`frontend/src/app/core/payment-status.ts`), built only from values stored with
 the payment, so RR04, MS03 and an unknown code give the same email. Sent after the commit; if the mail
@@ -10,8 +10,8 @@ import logging
 from django.conf import settings
 from django.core.mail import send_mail
 
-from payments import reasons
-from payments.models import Transfer
+from payments import reasons, rules
+from payments.models import LimitChange, Transfer
 
 logger = logging.getLogger(__name__)
 
@@ -63,3 +63,44 @@ def send_result(transfer_id: int) -> None:
         )
     except Exception:  # noqa: BLE001 - any mail failure: log it, never undo the payment's result
         logger.exception("Payment result email not sent for %s", transfer.reference)
+
+
+def send_limit_changed(change_id: int) -> None:
+    """After a confirmed limit change. A raise says when it starts, so someone who didn't ask can stop it."""
+    change = LimitChange.objects.select_related("owner").get(pk=change_id)
+    if change.kind == LimitChange.Kind.RAISE:
+        starts = change.effective_at.astimezone(rules.DUBAI)
+        subject = "NovaBank: your daily limit is changing"
+        body = (
+            f"Your daily limit changes to {aed(change.amount)} on {starts:%-d %b %Y at %H:%M} (Dubai time). "
+            "Not you? Call 800-NOVA."
+        )
+    else:
+        subject = f"NovaBank: your daily limit is now {aed(change.amount)}"
+        body = f"Your daily limit is now {aed(change.amount)}. Not you? Call 800-NOVA."
+    try:
+        send_mail(
+            subject=subject,
+            message=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[change.owner.email],
+        )
+    except Exception:  # noqa: BLE001 - a mail failure never undoes the change: the app shows the truth
+        logger.exception("Limit change email not sent for change %s", change.pk)
+
+
+def send_raise_cancelled(change_id: int) -> None:
+    change = LimitChange.objects.select_related("owner").get(pk=change_id)
+    stays = rules.daily_limit(change.owner, change.ended_at)
+    try:
+        send_mail(
+            subject="NovaBank: your daily limit raise was cancelled",
+            message=(
+                f"Your raise to {aed(change.amount)} was cancelled. Your daily limit stays {aed(stays)}. "
+                "Not you? Call 800-NOVA."
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[change.owner.email],
+        )
+    except Exception:  # noqa: BLE001 - a mail failure never undoes the cancellation
+        logger.exception("Limit cancellation email not sent for change %s", change.pk)
