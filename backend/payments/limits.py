@@ -81,10 +81,12 @@ def request_change(user, amount: Decimal, now: datetime) -> LimitChange:
 def confirm_change(user, change_id: int, code: str, now: datetime) -> LimitChange:
     with transaction.atomic():
         _lock_customer(user)
-        # `now` was read before the lock. Never let a confirmation be stamped earlier than one that
-        # committed before it, or the lowering confirmed last loses to an earlier one (found in review).
+        # `now` was read before the lock. Stamp this confirmation strictly AFTER any that committed before
+        # it, or the lowering confirmed last loses to an earlier one: on an earlier stamp (found in review
+        # of 1.4.0), and on an equal stamp too, because the tie then goes to the newer request's id.
         newest = LimitChange.objects.filter(owner=user).aggregate(newest=Max("confirmed_at"))["newest"]
-        now = max(now, newest) if newest else now
+        if newest and now <= newest:
+            now = newest + timedelta(microseconds=1)
         change = _locked_change(user, change_id)
         error = _check_code(change, code, now)
         if error is None:

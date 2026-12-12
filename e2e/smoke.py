@@ -5,7 +5,9 @@
     BASE_URL=... MAILPIT_URL=... python3 e2e/smoke.py
 
 Standard library only, so it runs on any machine or CI runner without installing anything.
-Safe to run repeatedly: every run adds its own uniquely named beneficiary and moves AED 1.00.
+Safe to run repeatedly: every run adds its own uniquely named beneficiary, moves AED 1.00, and registers
+one throwaway customer (no accounts, a random password that isn't kept). Meant for a fresh stack: on a
+long-lived one those customers pile up. Logins are rate-limited, so leave a minute between runs.
 Exit code 0 = every check passed, 1 = at least one failed.
 """
 
@@ -14,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import sys
 import time
 import urllib.error
@@ -282,6 +285,48 @@ def main() -> int:
         )
     except ElementTree.ParseError as err:
         check(False, "pacs.008 is well-formed XML", str(err))
+
+    print("\nA customer changes their own daily limit (code from Mailpit)")
+    email = f"smoke-limits-{run_id}@example.com"  # registered for this run, so a demo customer is untouched
+    password = f"Smoke-{secrets.token_hex(8)}"
+    registered = request(
+        "POST", f"{BASE}/api/auth/register/",
+        body={"email": email, "full_name": "Smoke Limits", "password": password},
+    )  # fmt: skip
+    if not check(registered.status == 201, "a new customer registers", registered.text[:200]):
+        return finish(report)
+    customer = login(email, password)
+    limits = request("GET", f"{BASE}/api/limits/", token=customer).json()
+    check(
+        (limits.get("daily_limit"), limits.get("left_today"), limits.get("scheduled"))
+        == ("50000.00", "50000.00", None),
+        "they read their limit: AED 50,000.00, all of it left",
+        str(limits),
+    )
+    asked = request("POST", f"{BASE}/api/limits/changes/", token=customer, body={"amount": "20000"})
+    if not check(
+        asked.status == 201 and asked.json().get("status") == "WAITING_FOR_CODE",
+        "lowering to AED 20,000 waits for a code",
+        asked.text[:200],
+    ):
+        return finish(report)
+    mail = mail_containing(email, "Your code to change your daily limit to AED 20,000.00 is ")
+    code = re.search(r"is (\d{6})\.", mail.get("Text", "")) if mail else None
+    if not check(code is not None, "the limit code email arrived in Mailpit"):
+        return finish(report)
+    confirmed = request(
+        "POST", f"{BASE}/api/limits/changes/{asked.json()['id']}/confirm/",
+        token=customer, body={"otp": code.group(1)},
+    )  # fmt: skip
+    check(
+        confirmed.status == 200 and confirmed.json().get("status") == "ACTIVE",
+        "the code confirms it, and a lowering applies at once",
+        confirmed.text[:200],
+    )
+    now = request("GET", f"{BASE}/api/limits/", token=customer).json().get("daily_limit")
+    check(now == "20000.00", "their limit is now AED 20,000.00", str(now))
+    saras = request("GET", f"{BASE}/api/limits/", token=sara).json().get("daily_limit")
+    check(saras == "50000.00", "Sara's limit stays AED 50,000.00", str(saras))
 
     print("\nThe other bank answers (pacs.002 through the operator)")
     if not OPERATOR_PASSWORD:

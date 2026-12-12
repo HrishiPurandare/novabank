@@ -15,9 +15,9 @@ NovaBank is fictional. All customers, accounts and money are invented test data.
 
 | | |
 |---|---|
-| **What** | A fictional UAE bank: accounts, statements, beneficiaries with emailed codes, transfers with real limit rules, ISO 20022 `pacs.008` out and `pacs.002` answers in, an AED 2.00 fee, late payments and a daily reconciliation |
+| **What** | A fictional UAE bank: accounts, statements, beneficiaries with emailed codes, transfers with real limit rules, a daily limit the customer changes with an emailed code, ISO 20022 `pacs.008` out and `pacs.002` answers in, an AED 2.00 fee, late payments and a daily reconciliation |
 | **Stack** | Django 5.2 LTS + DRF · Angular 21 (signals, zoneless) · Postgres 17 · nginx · Docker Compose · Mailpit |
-| **Tests** | 452 API tests (+8 that need real Postgres row locks) · 179 Angular unit tests · 34-check smoke test against the running containers |
+| **Tests** | 513 API tests (+11 that need real Postgres row locks) · 209 Angular unit tests · 42-check smoke test against the running containers |
 | **CI** | 4 jobs on every push: API on SQLite and Postgres, front end (format, tests, build), and the whole Docker stack + smoke test |
 | **Run it** | `docker compose up --build --wait` → http://localhost:8080 |
 
@@ -62,6 +62,7 @@ The tests earned their place. A few of the real bugs they found:
 | Payments page: status, expected date, five neutral rejection reasons, a "late" label | ✅ |
 | AED 2.00 fee to other banks: shown before you confirm, given back only after a system failure; result emails | ✅ |
 | Read-only staff views (flagged messages, unclassified reasons, late payments) and `manage.py reconcile` | ✅ |
+| Limits page: the customer's own daily limit (AED 0 to 250,000), every change confirmed with an emailed code, a raise starting 12 hours later and cancellable, a lowering at once | ✅ |
 
 ## Run with Docker (the whole bank, one command)
 
@@ -109,21 +110,21 @@ npm ci && npm start               # http://localhost:4200 (proxies /api to :8000
 ## Tests
 
 ```bash
-cd backend && pytest -q           # 197 API tests (+3 concurrency tests on Postgres)
-cd frontend && npm test           # 139 Angular unit tests (Vitest, run in UTC)
+cd backend && pytest -q           # 513 API tests (+11 concurrency tests on Postgres)
+cd frontend && npm test           # 209 Angular unit tests (Vitest, run in UTC)
 ```
 
 ```bash
-docker compose up --build --wait && python3 e2e/smoke.py    # 30 checks against the running containers
+docker compose up --build --wait && python3 e2e/smoke.py    # 42 checks against the running containers
 ```
 
-CI builds the whole Docker stack on every push and runs the smoke test through nginx: security headers, login, a beneficiary confirmed with the code read from the test mail server, an idempotent transfer, and its pacs.008 message. It also runs every API test on **SQLite and Postgres 17**, fails on missing migrations, and fails if the committed `openapi.yaml` no longer matches the code (an unreviewed API contract change).
+CI builds the whole Docker stack on every push and runs the smoke test through nginx: security headers, login, a beneficiary confirmed with the code read from the test mail server, an idempotent transfer and its pacs.008 message, a new customer lowering their own limit with the emailed code, and the other bank's answers. It also runs every API test on **SQLite and Postgres 17**, fails on missing migrations, and fails if the committed `openapi.yaml` no longer matches the code (an unreviewed API contract change).
 
 ## Design choices
 
 - **Secure by default.** Every endpoint needs a login unless it's on a four-item allowlist, and a test walks the OpenAPI schema to prove it: a new endpoint with a forgotten permission fails CI.
 - **A customer only ever sees their own money.** Someone else's account is a 404 with the same body as an account that doesn't exist, so probing ids reveals nothing (OWASP API #1, broken object-level authorization).
-- **Transfer rules come from the bank's published policy**, the same text the NovaAsk chatbot answers from: AED 50,000 a day per customer across all accounts, AED 10,000 in the first 24 hours to a new beneficiary, up to 100 beneficiaries, OTP to add one. Each rule is tested at its exact boundary (AED 50,000.00 passes, 0.01 more is refused).
+- **Transfer rules come from the bank's published policy**, the same text the NovaAsk chatbot answers from: AED 50,000 a day per customer across all accounts by default (each customer can set their own, from AED 0 to 250,000, with an emailed code; a raise starts 12 hours after it is confirmed), AED 10,000 in the first 24 hours to a new beneficiary, up to 100 beneficiaries, OTP to add one. Each rule is tested at its exact boundary (AED 50,000.00 passes, 0.01 more is refused).
 - **Money moves inside one database transaction with row locks**: the customer first (so two accounts can't both slip under the daily limit), then the accounts in id order (no deadlocks). Concurrency tests fire 10 transfers at the same instant on Postgres.
 - **Idempotency keys**: a retried or double-clicked transfer replays the first response (`Idempotent-Replayed: true`) and never pays twice; reusing a key for a different transfer is a 409.
 - **ISO 20022 pacs.008 for every transfer to another bank** (`GET /api/transfers/{id}/pacs008/`): built with lxml, validated against a subset XSD written from the published pacs.008.001.08 definition (real element names, order and data rules; not the official file), settlement date from the bank's 2 PM cut-off and the UAE Saturday–Sunday weekend, names escaped, and any DOCTYPE refused (XXE).

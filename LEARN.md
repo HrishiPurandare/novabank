@@ -1345,3 +1345,80 @@ Open the statement (fee line on top, then the two refund lines), the Payments pa
 4. Any three of: refund of another amount, refund line without a rejected payment, fee line without its payment, a final status without its applied pacs.002, a missing stored pacs.008, a wrong fee line or fee refund.
 
 </details>
+
+# Part 12: The customer's own daily limit (1.4.0, 12 Dec 2026)
+
+Every customer used to have the same AED 50,000 limit. Now they set their own, from AED 0 to 250,000. Every change needs the emailed code; a raise starts 12 hours after it is confirmed, a lowering at once. The Limits page shows it, and the transfer form's hint uses it.
+
+## 79. Key concepts
+
+| Concept | Where | In one line |
+|---|---|---|
+| History, not a number | `LimitChange`, `rules.daily_limit` | Rows are never edited away; the limit in force is the newest confirmed row whose start has passed, so nothing has to run at the 12-hour mark |
+| Status worked out from time | `LimitChange.status_at(now)` | WAITING_FOR_CODE becomes EXPIRED, CONFIRMED becomes SCHEDULED or ACTIVE, without a job |
+| Codes bound to their purpose | `otp.limit_subject`, `otp.hash_code` | The hash includes "limit:<id>", so a payee code can never confirm a limit change, or the other way round |
+| Check the direction again | `limits._apply`, `limit_request_outdated` | A lowering to 40,000 confirmed after another lowering to 30,000 would now be a raise, so it is refused, not applied |
+| Stamped after the newest | `confirm_change` | The time is read before the lock; once locked, a confirmation is stamped strictly after the newest one already committed, so of two lowerings the one confirmed last wins, whichever was asked for first |
+| Wrong attempts survive the error | `_check_code` returns the error, raised after the commit | A rollback would otherwise undo the attempt counter, and codes could be guessed |
+| A cap per direction | `LIMIT_REQUESTS_PER_DAY`, `too_many_requests` | 5 raises and 5 lowerings per Dubai day; a request whose email failed isn't counted |
+| The hint is its own request | `transfer.ts` `loadLimits` | If `/api/limits/` fails, only the hint goes, never the form; it reloads after every send or refusal |
+| An uncertain answer | `limits.ts` `confirm` | No answer to a code may mean it worked: close the box, say so, and show the limit from the server |
+
+## 80. Read it, in this order
+
+1. `backend/payments/models.py`: `LimitChange` and its two check constraints.
+2. `backend/payments/rules.py`: `daily_limit` and `scheduled_raise`.
+3. `backend/payments/limits.py`: `request_change`, then `confirm_change`, `_check_code`, `_apply`, then `cancel_change`.
+4. `backend/payments/otp.py`: `hash_code` with its subject.
+5. `frontend/src/app/pages/limits/limits.ts` and `.html`, then `pages/transfer/transfer.ts` `loadLimits`.
+6. Tests: `backend/tests/test_limits.py`, the limit cases in `test_concurrency.py` (Postgres), `limits.spec.ts`, the "limit" tests in `transfer.spec.ts`, and the limits part of `e2e/smoke.py`.
+
+## 81. Run it
+
+```bash
+docker compose up --build --wait
+```
+
+1. Register a new customer, so the demo customers keep AED 50,000 (there is no sign-up page; the API has one):
+   `curl -X POST localhost:8080/api/auth/register/ -H 'Content-Type: application/json' -d '{"email":"me@example.com","full_name":"Me","password":"<a long password>"}'`
+   Then log in with it.
+2. Open Limits, ask for AED 250,000 and take the code from Mailpit (http://localhost:8025).
+3. Confirm it. The page and the email give the start time, 12 hours on, in Dubai time.
+4. Cancel the raise (no code needed), then lower the limit to AED 20,000 and confirm it.
+5. Open Send money: the hint now says AED 20,000.
+
+## 82. Break it
+
+1. In `confirm_change`, change `now <= newest` to `now < newest`. Which test in `test_limits.py` fails, and which limit stays in force while the customer is told another?
+2. In `_check_code`, raise the `otp_invalid` error inside the transaction instead of after it. Which test fails, and how many guesses would an attacker get?
+3. Hash limit codes without `limit_subject(...)`, in both `request_change` and `_check_code`. Which test shows that a payee code now confirms a limit?
+4. In `limits.ts`, take `p.uncertain` out of the condition in `confirm`. Which spec fails, and what does the customer believe afterwards?
+5. In `transfer.ts`, delete the `this.loadLimits()` call in `refreshBalances`. Which spec fails? (This one was checked while building.)
+
+## 83. Explain it
+
+| Question | Short answer |
+|---|---|
+| Why rows with times, not one `daily_limit` column? | A raise starts in 12 hours: a column needs a job to flip it, and a missed job means the wrong limit. With rows, the limit at any moment is a query, and the history is kept for disputes |
+| Why does a raise wait 12 hours but a lowering not? | Someone who stole the session raises the limit to drain the account; the wait and the emails give the real customer time to cancel. A lowering only makes the account safer |
+| Why does lowering cancel a scheduled raise? | A customer who lowers their limit is worried; leaving a raise to start later would undo their decision |
+| Why still need a code to lower? | Decided on 2026-12-03 ("OTP always"): every change is confirmed the same way, and the cap of 5 a day stops it being used to flood the inbox |
+| How do you stop two confirmations racing? | Lock the customer row; keep the time read before the lock, but stamp the confirmation strictly after the newest one already committed (an equal stamp would go to the higher id); then lock the request row |
+| Why is the transfer hint a separate request? | The form must work even when limits can't be read. The server checks the limit at payment time anyway |
+
+## 84. Quiz
+
+1. A raise to AED 100,000 is confirmed at 09:00 Dubai. At 15:00 the customer lowers to AED 5,000. What is the limit at 21:00, and why?
+2. A customer asks for a raise, never enters the code, and asks five more times. What happens on the fifth and on the sixth request?
+3. The confirm request times out. What does the Limits page show, and why not "Please ask again"?
+4. Besides the code email, which three emails can a limit change send, and which change needs no code?
+
+<details>
+<summary>Answers</summary>
+
+1. AED 5,000. Confirming the lowering cancelled the scheduled raise, so it never starts.
+2. The fifth is accepted (the first request plus four more makes five). The sixth gets 429 `too_many_requests`, because the unconfirmed requests still count. Only a request whose email failed is not counted.
+3. It closes the code box, says it doesn't know whether the limit changed and asks the customer to check it below, then reloads the limit. The change may have been made, so asking again could waste one of the 5 requests.
+4. The raise is scheduled (with its start time), the limit is now lower, and the raise was cancelled. Cancelling a scheduled raise needs no code, so that email tells the customer.
+
+</details>

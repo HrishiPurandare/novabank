@@ -506,6 +506,18 @@ def test_the_lowering_confirmed_last_wins_even_if_it_read_the_clock_first(user, 
     assert rules.daily_limit(user, at(seconds=10)) == Decimal("30000.00")
 
 
+def test_the_lowering_confirmed_last_wins_whichever_was_asked_for_first(user, mailoutbox):
+    """Found in review of 1.4.0: the mirror of the test above. With the same stamp, the tie went to the
+    newer request (higher id), so 40,000 stayed in force while the customer was told 30,000."""
+    thirty = ask(user, "30000")
+    thirty_code = last_code(mailoutbox)
+    forty = ask(user, "40000", at(seconds=1))
+    forty_code = last_code(mailoutbox)
+    limits.confirm_change(user, forty.pk, forty_code, at(seconds=3))
+    limits.confirm_change(user, thirty.pk, thirty_code, at(seconds=2))  # read its clock first, locked second
+    assert rules.daily_limit(user, at(seconds=10)) == Decimal("30000.00")
+
+
 def test_a_limit_code_does_not_work_for_a_payee(user):
     from payments import services
 
