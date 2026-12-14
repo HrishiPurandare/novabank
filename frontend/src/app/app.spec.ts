@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
@@ -13,6 +13,7 @@ class Page {}
 describe('App frame', () => {
   let fixture: ComponentFixture<App>;
   let auth: AuthService;
+  const loggedInState = signal(false);
 
   const root = () => fixture.nativeElement as HTMLElement;
   const el = (testId: string) => root().querySelector<HTMLElement>(`[data-testid="${testId}"]`);
@@ -30,7 +31,8 @@ describe('App frame', () => {
       ],
     });
     auth = TestBed.inject(AuthService);
-    vi.spyOn(auth, 'isLoggedIn').mockReturnValue(loggedIn);
+    loggedInState.set(loggedIn);
+    vi.spyOn(auth, 'isLoggedIn').mockImplementation(() => loggedInState());
     auth.user.set(
       loggedIn
         ? {
@@ -60,6 +62,31 @@ describe('App frame', () => {
     expect(el('user-name')!.textContent!.trim()).toBe('Sara Al Mansoori');
     expect(el('logout')).not.toBeNull();
     expect(el('skip-link')!.getAttribute('href')).toBe('#content');
+  });
+
+  it('the skip link moves focus to the page without leaving it', async () => {
+    await open(true);
+    await TestBed.inject(Router).navigateByUrl('/payments');
+    await fixture.whenStable();
+    document.body.appendChild(root()); // focus needs the element in the document
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    el('skip-link')!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true); // no load of /#content, which would lose a half-filled form
+    expect(document.activeElement?.id).toBe('content');
+    expect(TestBed.inject(Router).url).toBe('/payments');
+    root().remove();
+  });
+
+  it('keeps the page when logging in or out, so it is not built again', async () => {
+    await open(true);
+    await TestBed.inject(Router).navigateByUrl('/accounts');
+    await fixture.whenStable();
+    const page = root().querySelector('p');
+    expect(page?.textContent).toBe('page');
+    loggedInState.set(false);
+    await fixture.whenStable();
+    expect(root().querySelector('nav')).toBeNull();
+    expect(root().querySelector('p')).toBe(page);
   });
 
   it('shows only the name of the bank when logged out', async () => {
@@ -97,5 +124,17 @@ describe('App frame', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await fixture.whenStable();
     expect(el('menu-button')!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Escape in the open menu puts focus back on the menu button', async () => {
+    await open(true);
+    document.body.appendChild(root()); // focus needs the element in the document
+    el('menu-button')!.click();
+    await fixture.whenStable();
+    el('nav-payments')!.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el('menu-button'));
+    root().remove();
   });
 });

@@ -335,6 +335,11 @@ button.secondary:hover {
   color: var(--brand);
   text-decoration: underline;
 }
+/* button:hover would paint Gulf Deep behind the Gulf text (1.4:1): a link-styled button keeps no fill. */
+.link-button:hover {
+  background: none;
+  color: var(--gulf-deep);
+}
 .statement {
   width: 100%;
   border-collapse: collapse;

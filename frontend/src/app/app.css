@@ -13,6 +13,10 @@
 .skip-link:focus {
   top: var(--space-4);
 }
+/* The link sits on the dark bar: a white ring outside the Gulf one keeps the focus visible there. */
+.skip-link:focus-visible {
+  box-shadow: 0 0 0 4px #fff;
+}
 .brand {
   display: inline-flex;
   align-items: center;
@@ -138,7 +142,7 @@
   background: rgb(255 255 255 / 0.1);
 }
 @media (min-width: 1024px) {
-  .frame {
+  .frame.signed-in {
     display: grid;
     grid-template-columns: 248px minmax(0, 1fr);
     min-height: 100vh;
@@ -149,6 +153,7 @@
     display: flex;
     flex-direction: column;
     height: 100vh;
+    overflow-y: auto; /* a wide but short window must still reach Log out */
   }
   .sidebar-top {
     min-height: 72px;
@@ -168,8 +173,5 @@
   }
   .content {
     padding: 0 var(--space-6);
-  }
-  .content > :first-child {
-    max-width: 1120px;
   }
 }

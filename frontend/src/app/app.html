@@ -1,6 +1,10 @@
-<a class="skip-link" href="#content" data-testid="skip-link">Skip to content</a>
-@if (auth.isLoggedIn()) {
-  <div class="frame">
+<!-- <base href="/"> would turn a plain #content link into a load of /#content: move focus here instead. -->
+<a class="skip-link" href="#content" (click)="skipToContent($event)" data-testid="skip-link"
+  >Skip to content</a
+>
+<!-- One outlet outside the @if: logging in or out must not build the current page again. -->
+<div class="frame" [class.signed-in]="auth.isLoggedIn()">
+  @if (auth.isLoggedIn()) {
     <header class="sidebar">
       <div class="sidebar-top">
         <a routerLink="/" class="brand" data-testid="brand">
@@ -10,6 +14,7 @@
           NovaBank
         </a>
         <button
+          #menuButton
           type="button"
           class="menu-button"
           aria-label="Menu"
@@ -27,7 +32,7 @@
           </svg>
         </button>
       </div>
-      <div id="main-menu" class="menu" [class.open]="menuOpen()">
+      <div #menu id="main-menu" class="menu" [class.open]="menuOpen()">
         <nav class="nav" aria-label="Main">
           <a routerLink="/accounts" routerLinkActive="active" data-testid="nav-accounts"
             >Accounts</a
@@ -53,20 +58,17 @@
         </div>
       </div>
     </header>
-    <div class="content" id="content" tabindex="-1">
-      <router-outlet />
-    </div>
-  </div>
-} @else {
-  <header class="topbar">
-    <a routerLink="/" class="brand" data-testid="brand">
-      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 19V5l8 9V5M12 14l8 5V5" />
-      </svg>
-      NovaBank
-    </a>
-  </header>
-  <div class="content" id="content" tabindex="-1">
+  } @else {
+    <header class="topbar">
+      <a routerLink="/" class="brand" data-testid="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 19V5l8 9V5M12 14l8 5V5" />
+        </svg>
+        NovaBank
+      </a>
+    </header>
+  }
+  <div #content class="content" id="content" tabindex="-1">
     <router-outlet />
   </div>
-}
+</div>

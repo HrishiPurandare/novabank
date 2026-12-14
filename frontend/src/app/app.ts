@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -10,7 +10,7 @@ import { AuthService } from './core/auth.service';
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   templateUrl: './app.html',
   styleUrl: './app.css',
-  host: { '(document:keydown.escape)': 'menuOpen.set(false)' },
+  host: { '(document:keydown.escape)': 'closeMenu()' },
 })
 export class App implements OnInit {
   protected readonly auth = inject(AuthService);
@@ -18,6 +18,9 @@ export class App implements OnInit {
 
   /** The menu on screens narrower than 1024 px; the sidebar ignores it. */
   readonly menuOpen = signal(false);
+  private readonly menuButton = viewChild<ElementRef<HTMLElement>>('menuButton');
+  private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');
+  private readonly content = viewChild.required<ElementRef<HTMLElement>>('content');
 
   constructor() {
     this.router.events
@@ -33,6 +36,19 @@ export class App implements OnInit {
     if (this.auth.isLoggedIn() && !this.auth.user()) {
       this.auth.loadUser().subscribe({ error: () => undefined }); // a 401 is handled by the interceptor
     }
+  }
+
+  /** Escape: close the menu, and if focus was in it (now hidden), give it back to the menu button. */
+  closeMenu(): void {
+    if (this.menuOpen() && this.menu()?.nativeElement.contains(document.activeElement)) {
+      this.menuButton()?.nativeElement.focus();
+    }
+    this.menuOpen.set(false);
+  }
+
+  skipToContent(event: Event): void {
+    event.preventDefault();
+    this.content().nativeElement.focus();
   }
 
   logout(): void {
