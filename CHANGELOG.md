@@ -5,7 +5,7 @@ All notable changes to NovaBank. Dates are when the work was done.
 ## [Unreleased]
 
 ### Changed
-- **UI refresh, part 1 (U1): design tokens and the app frame.** One set of colour, type, spacing and radius tokens in `styles.css` (Gulf, Ink, Slate, Line, Mist, and In / Wait / Stop used only for meaning). Controls are 44 px tall with a 2 px focus ring; input borders are 3:1 against white; status pills use the tokens. A sidebar from 1024 px (Accounts, Payments, Send money, Beneficiaries, Limits, then the customer and Log out); below that, a top bar with a menu button that says whether it is open, and closes on Escape or after moving to another page. A "Skip to content" link. Font stack ready for IBM Plex (files not added yet: their download needs an OK). Every `data-testid`, accessible name and text the tests read is unchanged.
+- **UI refresh, part 1 (U1): design tokens and the app frame.** One set of colour, type, spacing and radius tokens in `styles.css` (Gulf, Ink, Slate, Line, Mist, and In / Wait / Stop used only for meaning). Controls are 44 px tall with a 2 px focus ring; input borders are 3:1 against white; status pills use the tokens. A sidebar from 1024 px (Accounts, Payments, Send money, Beneficiaries, Limits, then the customer and Log out); below that, a top bar with a menu button that says whether it is open, and closes on Escape or after moving to another page. A "Skip to content" link. IBM Plex Sans (400, 600, 700) and Plex Mono (400), self-hosted: Latin subset only, about 85 KB, SIL Open Font License, with the system font as fallback. Every `data-testid`, accessible name and text the tests read is unchanged.
 
 ## [1.4.0] - 2026-12-12
 
