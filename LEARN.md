@@ -183,7 +183,7 @@ Budget: one 2-hour session, plus the quiz (45 min).
 
 **Pagination:** 20 per page with `count`, `next` and `previous`. Tests check the boundary (25 rows → 20 + 5, and `next` is `null` on the last page).
 
-**Deterministic seed data.** `python manage.py seed` creates 3 customers, 6 accounts and ~370 transactions over 90 days from `random.Random(42)`. Same seed + same `--today` = byte-identical data, so tests and demos can say "Sara has a frozen account" and stay true. Since 1.2.1 the identities (customers, IBANs, employers, and since 1.2.2 the accounts' opening times, which set their order) come from a second generator, `random.Random("42:identities")`, so they are the same on every day; only the statements move with the date. Before that, one shared generator meant the date-dependent number of statement rows shifted every later account number (found by the Playwright visual baselines). Break it: change `ids.randint` back to `rng.randint` and run `pytest tests/test_seed.py`. It includes edge cases on purpose: a frozen account, a Premier account with a large balance, a savings account with interest. It refuses to run with DEBUG off (`NOVABANK_ALLOW_SEED=true` to override), because the demo password is public.
+**Deterministic seed data.** `python manage.py seed` creates 3 customers, 6 accounts and ~370 transactions over 90 days from `random.Random(42)`. Same seed + same `--today` = byte-identical data, so tests and demos can say "Priya has a frozen account" and stay true. Since 1.2.1 the identities (customers, IBANs, employers, and since 1.2.2 the accounts' opening times, which set their order) come from a second generator, `random.Random("42:identities")`, so they are the same on every day; only the statements move with the date. Before that, one shared generator meant the date-dependent number of statement rows shifted every later account number (found by the Playwright visual baselines). Break it: change `ids.randint` back to `rng.randint` and run `pytest tests/test_seed.py`. It includes edge cases on purpose: a frozen account, a Premier account with a large balance, a savings account with interest. It refuses to run with DEBUG off (`NOVABANK_ALLOW_SEED=true` to override), because the demo password is public.
 
 ## 10. Bugs found while building
 
@@ -202,9 +202,9 @@ python manage.py seed --today 2026-11-22
 python manage.py runserver
 ```
 
-In Swagger (http://localhost:8000/api/docs), log in as `sara@example.com` / `NovaBank-Demo-2026`:
+In Swagger (http://localhost:8000/api/docs), log in as `priya@example.com` / `NovaBank-Demo-2026`:
 - [ ] `GET /api/accounts/`, then a statement with `?category=CARD&min_amount=100`.
-- [ ] Log in as `omar@example.com` and try one of Sara's account ids. What do you get?
+- [ ] Log in as `aniket@example.com` and try one of Priya's account ids. What do you get?
 - [ ] Try `?direction=SIDEWAYS`. Why is 400 better than an empty list?
 
 ## 12. Read it, in this order
@@ -223,7 +223,7 @@ In Swagger (http://localhost:8000/api/docs), log in as `sara@example.com` / `Nov
 
 1. [ ] In `AccountTransactions.get_queryset`, remove `owner=self.request.user`. Which test fails? Explain the attack in one sentence.
 2. [ ] Change `DecimalField` to `FloatField` for `amount` (and migrate). Which tests break, and what would a customer see?
-3. [ ] Seed with `--seed 1` and with `--seed 2`. Compare Sara's balances. Run `--seed 1` twice. Same?
+3. [ ] Seed with `--seed 1` and with `--seed 2`. Compare Priya's balances. Run `--seed 1` twice. Same?
 4. [ ] Revert the "increasing times" fix in `seed.py` and run `test_seed.py`. Read the failure message: which transaction and which balances?
 
 ## 14. Explain it
@@ -282,7 +282,7 @@ In Swagger (http://localhost:8000/api/docs), log in as `sara@example.com` / `Nov
 9. Status code and JSON body for someone else's account vs a non-existent id. A different body (e.g. "permission denied" vs "not found") would leak existence just like a different status.
 10. Demo customers have no overdraft facility; a negative balance would be unrealistic data and would break the "never negative" invariant tests rely on.
 11. One row (the AED 420.00 bill): both filters are inclusive (`gte` / `lte`).
-12. `test_api_security.py` still checks that anonymous requests get 401, but it can't catch BOLA. Add: Sara PATCHes Omar's account → 404 and the nickname is unchanged in the database. (And in code: `Account.objects.filter(owner=self.request.user)`.)
+12. `test_api_security.py` still checks that anonymous requests get 401, but it can't catch BOLA. Add: Priya PATCHes Aniket's account → 404 and the nickname is unchanged in the database. (And in code: `Account.objects.filter(owner=self.request.user)`.)
 13. It refuses with "Refusing to seed demo users with DEBUG off" and creates nothing. With the override set, it would create three customers with a public password: the override exists for CI and demo environments only, which is why it's opt-in and named so loudly.
 
 </details>
@@ -360,10 +360,10 @@ python manage.py seed --reset
 python manage.py runserver
 ```
 
-In Swagger, as `sara@example.com` / `NovaBank-Demo-2026`:
-- [ ] `POST /api/beneficiaries/` with `{"name": "Omar Ali", "iban": "<Omar's IBAN from GET /api/accounts/ as omar>"}`. The OTP email prints in the **server terminal**. Confirm it with `POST /api/beneficiaries/{id}/confirm/`.
+In Swagger, as `priya@example.com` / `NovaBank-Demo-2026`:
+- [ ] `POST /api/beneficiaries/` with `{"name": "Aniket Kulkarni", "iban": "<Aniket's IBAN from GET /api/accounts/ as aniket>"}`. The OTP email prints in the **server terminal**. Confirm it with `POST /api/beneficiaries/{id}/confirm/`.
 - [ ] `POST /api/transfers/` with header `Idempotency-Key: test-1` and AED 12,000 to that beneficiary. Which error, and why?
-- [ ] Send AED 9,000, then send it again with the **same** key. Check the response header and Sara's balance.
+- [ ] Send AED 9,000, then send it again with the **same** key. Check the response header and Priya's balance.
 
 ## 20. Read it, in this order
 
@@ -421,9 +421,9 @@ In Swagger, as `sara@example.com` / `NovaBank-Demo-2026`:
 
 **Part C: predict, then run (3 points each)**
 
-11. Sara has AED 5,000 and fires 10 simultaneous AED 1,000 transfers on Postgres. With the locks, what happens? Without any locks?
-12. At 00:30 on 23 Nov (Dubai), Sara has sent AED 45,000 since 00:00 on 22 Nov. How much can she send now, and why?
-13. A beneficiary was confirmed 23 hours ago and has received AED 6,000. Sara sends AED 5,000. What's the error message? And 2 hours later?
+11. Priya has AED 5,000 and fires 10 simultaneous AED 1,000 transfers on Postgres. With the locks, what happens? Without any locks?
+12. At 00:30 on 23 Nov (Dubai), Priya has sent AED 45,000 since 00:00 on 22 Nov. How much can she send now, and why?
+13. A beneficiary was confirmed 23 hours ago and has received AED 6,000. Priya sends AED 5,000. What's the error message? And 2 hours later?
 
 <details>
 <summary>Answers</summary>
@@ -502,7 +502,7 @@ cd backend
 python manage.py runserver
 ```
 
-As Sara in Swagger: add and confirm a beneficiary with the IBAN `AE070331234567890123456` (another bank), send a transfer, then:
+As Priya in Swagger: add and confirm a beneficiary with the IBAN `AE070331234567890123456` (another bank), send a transfer, then:
 
 ```bash
 curl -s -H "Authorization: Bearer <access token>" localhost:8000/api/transfers/<id>/pacs008/
@@ -564,7 +564,7 @@ curl -s -H "Authorization: Bearer <access token>" localhost:8000/api/transfers/<
 **Part C: predict, then run (3 points each)**
 
 11. A transfer is made at 13:59:59 on Friday 27 Nov 2026, Dubai time. Settlement date? And at 14:00:00?
-12. A beneficiary is named `Ali & Sons <FZE>`. What appears inside `<Nm>` in the raw XML, and what does a parser read back?
+12. A beneficiary is named `Patil & Sons <FZE>`. What appears inside `<Nm>` in the raw XML, and what does a parser read back?
 13. Someone sends `validate()` a message with `<!DOCTYPE d [<!ENTITY x SYSTEM "file:///etc/passwd">]>`. What happens, step by step?
 
 <details>
@@ -581,7 +581,7 @@ curl -s -H "Authorization: Bearer <access token>" localhost:8000/api/transfers/<
 9. Not well-formed XML (syntax error), a DOCTYPE present, or schema violations (including the validator's own internal error). It returns error strings instead of raising so callers and tests get a clear list and a bad message can never crash the caller.
 10. Both are random in real use; fixing them makes the output byte-identical every run, so any difference is a real change in the builder.
 11. 13:59:59 Friday → same day, 27 Nov (Friday is a business day). 14:00:00 → next business day, Monday 30 Nov.
-12. Raw XML: `Ali &amp; Sons &lt;FZE&gt;`. A parser reads back `Ali & Sons <FZE>`, unchanged.
+12. Raw XML: `Patil &amp; Sons &lt;FZE&gt;`. A parser reads back `Patil & Sons <FZE>`, unchanged.
 13. The safe parser parses it without loading the DTD, resolving entities or touching the network, so the file is never read; `validate` sees the DOCTYPE and returns `["DOCTYPE is not allowed in payment messages"]` before schema validation.
 
 </details>
@@ -641,7 +641,7 @@ Refresh fails? --> log out --> /login?returnUrl=...&expired=1 --> "Your session 
 - **`HttpTestingController`** replaces the network: tests see each request the app makes (method, URL, body, headers) and decide the response. `http.verify()` after each test fails if anything unexpected was sent, or an expected request never happened.
 - The login tests drive the real template through `data-testid`s (type, click, read text), the same way a Playwright test will, just without a browser.
 - **Mutation check:** 4 of 4 caught: allowing `//evil.example` as a return URL, sending the token to other sites, removing the shared refresh, refreshing on every error instead of only on 401.
-- **Manual end-to-end check** against the real Django API: logged-out redirect with `returnUrl`; login as Sara; a broken access token refreshed silently; broken tokens all round → login page with "session expired".
+- **Manual end-to-end check** against the real Django API: logged-out redirect with `returnUrl`; login as Priya; a broken access token refreshed silently; broken tokens all round → login page with "session expired".
 
 ## 34. Problems hit while building
 
@@ -661,7 +661,7 @@ cd frontend && npm ci && npm start
 Open http://localhost:4200:
 - [ ] Go straight to `/accounts`. Where do you land, and what's in the URL?
 - [ ] Log in with a wrong password, then 11 times quickly. What messages appear?
-- [ ] Log in as `lina@example.com`. How does the frozen account look?
+- [ ] Log in as `snehal@example.com`. How does the frozen account look?
 - [ ] In DevTools → Application → Local Storage, edit `access` to garbage and reload. What happens in the Network tab?
 - [ ] Try `/login?returnUrl=https://example.com` and log in. Where do you go?
 
@@ -782,7 +782,7 @@ Budget: one 2-hour session plus the quiz.
 - **Mutation check, 6 of 6 caught, after two fixes:** `switchMap` → `mergeMap`; dates without `+0400`; `in` instead of `Object.hasOwn`; no From/To check; filters keeping the old page; totals added as floats. The first run **missed two**:
   - *The time zone.* This Mac is set to Dubai (+04), so dates looked right without `'+0400'`. CI (UTC) would have caught it, but only after a push. Fixed by pinning the tests to UTC.
   - *The float total.* `toFixed(2)` rounds normal-sized float errors away, and the one big-number case passed by luck (round-half-to-even landed on the right answer). Added `9007199254740993.01` alone: as a float it becomes `...992.00`.
-- **Manual check against the real API** (Sara): total 28,910.53 + 14,632.63 = 43,543.16; running balances consistent row to row; filters from the URL; page 2 of 5; `?page=99` → "That page doesn't exist"; Omar's account → "Account not found"; reversed dates refused; no horizontal scroll at 375 px wide.
+- **Manual check against the real API** (Priya): total 28,910.53 + 14,632.63 = 43,543.16; running balances consistent row to row; filters from the URL; page 2 of 5; `?page=99` → "That page doesn't exist"; Aniket's account → "Account not found"; reversed dates refused; no horizontal scroll at 375 px wide.
 
 ## 43. Bugs found while building
 
@@ -801,7 +801,7 @@ cd backend && python manage.py runserver
 cd frontend && npm start
 ```
 
-Log in as `sara@example.com` and:
+Log in as `priya@example.com` and:
 - [ ] Add up the two account balances yourself. Does the total match to the fils?
 - [ ] Open Everyday. Check three rows: does each balance equal the row below plus this row's amount (for money out)?
 - [ ] Filter "Money out" + search "coffee". Copy the URL into a new tab. Same result?
@@ -914,7 +914,7 @@ Budget: two 2-hour sessions plus the quiz. This part is the one to explain in an
 - The key tests: double click → exactly one request; network failure → retry carries `key-1` and the replayed notice shows; 502 → same; a business "no" → next try `key-2`; Edit → `key-2`; "Send another" → `key-2`.
 - Beneficiaries: IBAN normalised before sending (`ae07 0331 ...` → `AE070331...`), wrong IBAN format never calls the API, OTP format checked before the API, wrong code / locked / confirmed, remove asks first.
 - **Mutation check: 8 of 8 caught** (after one design fix, see §51): retry with a new key; network failure treated as a clear "no"; key kept across reviews; frozen accounts offered; unconfirmed beneficiaries offered; no balance check; IBAN sent as typed; locked code not shown on the row.
-- **Manual check against the real API** (Sara): added Lina Haddad with a spaced lower-case IBAN; wrong code → "2 attempt(s) left"; code read from the server console → Confirmed; AED 10,000.01 to her → `new_beneficiary_limit`; AED 250 with a double click → **one** POST, "Payment sent to the other bank"; **stopped the API server**, sent AED 100 → "can't tell whether it went through"; restarted it, "Try again" → sent; the server held exactly one AED 100 and one AED 250 transfer. No horizontal scroll at 375 px.
+- **Manual check against the real API** (Priya): added Snehal Joshi with a spaced lower-case IBAN; wrong code → "2 attempt(s) left"; code read from the server console → Confirmed; AED 10,000.01 to her → `new_beneficiary_limit`; AED 250 with a double click → **one** POST, "Payment sent to the other bank"; **stopped the API server**, sent AED 100 → "can't tell whether it went through"; restarted it, "Try again" → sent; the server held exactly one AED 100 and one AED 250 transfer. No horizontal scroll at 375 px.
 
 ## 51. Bugs found while building
 
@@ -934,7 +934,7 @@ cd backend && python manage.py runserver      # watch this terminal: OTP emails 
 cd frontend && npm start
 ```
 
-Log in as `sara@example.com`:
+Log in as `priya@example.com`:
 - [ ] Add a beneficiary with IBAN `ae07 0331 2345 6789 0123 456` (spaces, lower case). What is sent to the API (DevTools → Network → Payload)?
 - [ ] Enter a wrong code twice, then the right one from the server terminal.
 - [ ] Send AED 10,000.01 to the new beneficiary. Which `data-error-code` appears on the error?
@@ -1041,7 +1041,7 @@ browser ──► web (nginx :8080) ──/api, /admin, /static──► api (gu
 
 **Secrets.** The signing key comes from `.env` (git-ignored); compose refuses to start without it (`${DJANGO_SECRET_KEY:?...}`), instead of silently using a default that would end up in every clone. The Postgres password in `compose.yaml` is fine *only* because the database port isn't published.
 
-**Demo data with DEBUG off.** The seed command refuses to run with DEBUG off (public passwords). Compose opts in explicitly with `NOVABANK_ALLOW_SEED=true`, and the entrypoint seeds only if Sara doesn't exist, so restarts keep your data.
+**Demo data with DEBUG off.** The seed command refuses to run with DEBUG off (public passwords). Compose opts in explicitly with `NOVABANK_ALLOW_SEED=true`, and the entrypoint seeds only if Priya doesn't exist, so restarts keep your data.
 
 **HTTPS settings behind one switch.** `manage.py check --deploy` wants HSTS, secure cookies and an SSL redirect. Those break a plain-HTTP local stack, so they're on only with `NOVABANK_HTTPS=true` (for a real deployment behind TLS). The two warnings left (HSTS subdomains, preload) are decisions for whoever owns the domain.
 
@@ -1101,7 +1101,7 @@ docker compose logs api | grep Seeded
 5. The production build's inline `onload` handler on the stylesheet link was blocked by `script-src 'self'`. Allowing `'unsafe-inline'` would also allow injected scripts, the main thing a CSP is there to stop; changing the build removes the inline handler instead.
 6. Bound to 127.0.0.1, they're reachable only from this machine, not from others on the same Wi-Fi.
 7. WhiteNoise middleware in Django serves the files collected at image build time (`collectstatic`).
-8. The entrypoint checks whether Sara exists and seeds only if not; and the seed command still refuses with DEBUG off unless `NOVABANK_ALLOW_SEED=true` is set explicitly.
+8. The entrypoint checks whether Priya exists and seeds only if not; and the seed command still refuses with DEBUG off unless `NOVABANK_ALLOW_SEED=true` is set explicitly.
 
 </details>
 
@@ -1118,7 +1118,7 @@ Budget: one 2-hour session plus the quiz.
 | Area | Checks |
 |---|---|
 | Web server | app served; strict CSP and other security headers; **no inline scripts or handlers in the page** (the CSP would block them, day 17's bug); nginx version hidden; deep links return the app; hashed files cached for a year; `index.html` revalidated. |
-| API through nginx | health (API + Postgres); data needs a login; wrong password refused; Django static files served; Sara sees 2 accounts; Omar's account is a 404 for her. |
+| API through nginx | health (API + Postgres); data needs a login; wrong password refused; Django static files served; Priya sees 2 accounts; Aniket's account is a 404 for her. |
 | Email | add a beneficiary → the code email arrives in **Mailpit** (read through its API) → wrong code refused → right code confirms. |
 | Money | AED 10,000.01 to a new beneficiary refused; AED 1.00 sent; **same Idempotency-Key replays** (same id, `Idempotent-Replayed: true`); balance down by exactly 1.00 (Decimal, not float); statement shows exactly one debit; **pacs.008** parsed: UETR matches, amount AED 1.00. |
 

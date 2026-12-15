@@ -189,7 +189,7 @@ describe('Statement page', () => {
         tx({
           direction: 'CREDIT',
           category: 'REFUND',
-          description: 'Refund: payment to Fatima Noor not accepted',
+          description: 'Refund: payment to Rohit Patil not accepted',
         }),
       ]),
     );

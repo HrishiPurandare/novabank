@@ -9,6 +9,9 @@ All notable changes to NovaBank. Dates are when the work was done.
 - **UI refresh, part 3 (U3): Send money.** The form and a live summary (From, To, Amount, Fee, Total) sit side by side from 1200px, with Review under the summary; the review step uses the same summary. "To" is drawn as a segmented control over its two real radios, which now share a name, so they are one Tab stop and arrow keys switch them (before, each radio was its own Tab stop). The amount shows "AED" inside the field.
 - `GET /api/transfers/?status=PENDING|COMPLETED|REJECTED` filters the customer's own payments; any other value is a 400.
 
+### Changed (demo data)
+- **New demo customers:** Priya Deshpande (`priya@example.com`, 2 accounts), Aniket Kulkarni (`aniket@example.com`, 1) and Snehal Joshi (`snehal@example.com`, 3) replace Sara Khan, Omar Ali and Lina Haddad. Same password, accounts and IBANs. Test payees renamed too (for example Rohit Patil). An existing local database needs the old demo customers removed before the new ones can be seeded, because the IBANs are the same.
+
 ### Fixed
 - Send money: choosing the "To" account as "From" left "To" blank on screen but still set, so the review showed a payment to the same account. "To" now moves to another account.
 

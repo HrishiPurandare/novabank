@@ -29,7 +29,7 @@ def everyday(make_account, user):
 @pytest.fixture
 def payee(user):
     return Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban=EXTERNAL_IBAN, status="ACTIVE",
+        owner=user, name="Rohit Patil", iban=EXTERNAL_IBAN, status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )  # fmt: skip
 
@@ -99,7 +99,7 @@ def test_an_operator_cannot_deliver_a_result_for_their_own_payment(operator, mak
     staff = get_user_model().objects.get(email="operator@novabank.example")
     own = make_account(staff, balance="100.00")
     payee = Beneficiary.objects.create(
-        owner=staff, name="Fatima Noor", iban=EXTERNAL_IBAN, status="ACTIVE",
+        owner=staff, name="Rohit Patil", iban=EXTERNAL_IBAN, status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )  # fmt: skip
     body = {"from_account": own.id, "beneficiary": payee.id, "amount": "50.00"}

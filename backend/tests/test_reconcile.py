@@ -30,7 +30,7 @@ def account(make_account, user):
 @pytest.fixture
 def payee(user):
     return Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban="AE070331234567890123456", status="ACTIVE",
+        owner=user, name="Rohit Patil", iban="AE070331234567890123456", status="ACTIVE",
         activated_at=at(date(2026, 11, 1), 9),
     )  # fmt: skip
 

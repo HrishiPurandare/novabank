@@ -9,10 +9,10 @@ from django.utils import timezone
 from payments.models import Beneficiary
 
 URL = "/api/beneficiaries/"
-OMAR_IBAN = "AE070331234567890123456"  # a valid IBAN at another UAE bank
+ANIKET_IBAN = "AE070331234567890123456"  # a valid IBAN at another UAE bank
 
 
-def add(api, iban=OMAR_IBAN, name="Omar Ali"):
+def add(api, iban=ANIKET_IBAN, name="Aniket Kulkarni"):
     return api.post(URL, {"name": name, "iban": iban}, format="json")
 
 
@@ -92,7 +92,7 @@ def test_invalid_ibans_are_rejected(auth_api, iban):
 
 
 def test_an_iban_typed_in_arabic_indic_digits_is_refused_and_no_code_is_sent(auth_api, mailoutbox):
-    arabic = "AE" + OMAR_IBAN[2:].translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    arabic = "AE" + ANIKET_IBAN[2:].translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
     response = add(auth_api, iban=arabic)
     assert response.status_code == 400 and response.json()["code"] == "invalid_iban"
     assert not Beneficiary.objects.exists() and not mailoutbox
@@ -100,7 +100,7 @@ def test_an_iban_typed_in_arabic_indic_digits_is_refused_and_no_code_is_sent(aut
 
 def test_iban_is_normalised_as_people_type_it(auth_api):
     response = add(auth_api, iban="ae07 0331 2345 6789 0123 456")
-    assert response.status_code == 201 and response.json()["iban"] == OMAR_IBAN
+    assert response.status_code == 201 and response.json()["iban"] == ANIKET_IBAN
 
 
 def test_duplicate_beneficiary_is_rejected(auth_api):
@@ -126,7 +126,7 @@ def test_the_hundredth_beneficiary_is_allowed_and_the_hundred_and_first_is_not(a
 
 def test_other_customers_beneficiaries_are_invisible(auth_api, make_user):
     other = make_user(email="other@example.com")
-    theirs = Beneficiary.objects.create(owner=other, name="X", iban=OMAR_IBAN)
+    theirs = Beneficiary.objects.create(owner=other, name="X", iban=ANIKET_IBAN)
     assert auth_api.get(URL).json()["count"] == 0
     assert auth_api.get(f"{URL}{theirs.id}/").status_code == 404
     assert confirm(auth_api, theirs.id, "123456").status_code == 404

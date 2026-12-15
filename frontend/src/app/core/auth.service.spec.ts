@@ -4,10 +4,10 @@ import { TestBed } from '@angular/core/testing';
 
 import { AuthService, STORAGE_KEY } from './auth.service';
 
-const SARA = {
+const PRIYA = {
   id: 1,
-  email: 'sara@example.com',
-  full_name: 'Sara Khan',
+  email: 'priya@example.com',
+  full_name: 'Priya Deshpande',
   date_joined: '2026-11-01T00:00:00Z',
 };
 
@@ -28,24 +28,24 @@ describe('AuthService', () => {
   it('logs in, stores both tokens and loads the profile', () => {
     const auth = setup();
     let loaded: unknown;
-    auth.login('sara@example.com', 'secret').subscribe((user) => (loaded = user));
+    auth.login('priya@example.com', 'secret').subscribe((user) => (loaded = user));
 
     const login = http.expectOne('/api/auth/login/');
     expect(login.request.method).toBe('POST');
-    expect(login.request.body).toEqual({ email: 'sara@example.com', password: 'secret' });
+    expect(login.request.body).toEqual({ email: 'priya@example.com', password: 'secret' });
     login.flush({ access: 'A1', refresh: 'R1' });
-    http.expectOne('/api/auth/me/').flush(SARA);
+    http.expectOne('/api/auth/me/').flush(PRIYA);
 
-    expect(loaded).toEqual(SARA);
+    expect(loaded).toEqual(PRIYA);
     expect(auth.isLoggedIn()).toBe(true);
-    expect(auth.user()?.full_name).toBe('Sara Khan');
+    expect(auth.user()?.full_name).toBe('Priya Deshpande');
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({ access: 'A1', refresh: 'R1' });
   });
 
   it('stays logged out when the password is wrong', () => {
     const auth = setup();
     let status = 0;
-    auth.login('sara@example.com', 'wrong').subscribe({ error: (e) => (status = e.status) });
+    auth.login('priya@example.com', 'wrong').subscribe({ error: (e) => (status = e.status) });
     http
       .expectOne('/api/auth/login/')
       .flush({ detail: 'No active account' }, { status: 401, statusText: 'Unauthorized' });

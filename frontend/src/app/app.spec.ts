@@ -37,8 +37,8 @@ describe('App frame', () => {
       loggedIn
         ? {
             id: 1,
-            email: 'sara@example.com',
-            full_name: 'Sara Al Mansoori',
+            email: 'priya@example.com',
+            full_name: 'Priya Vinayak Deshpande',
             date_joined: '2026-01-01T00:00:00Z',
           }
         : null,
@@ -59,7 +59,7 @@ describe('App frame', () => {
       'nav-beneficiaries',
       'nav-limits',
     ]);
-    expect(el('user-name')!.textContent!.trim()).toBe('Sara Al Mansoori');
+    expect(el('user-name')!.textContent!.trim()).toBe('Priya Vinayak Deshpande');
     expect(el('logout')).not.toBeNull();
     expect(el('skip-link')!.getAttribute('href')).toBe('#content');
   });

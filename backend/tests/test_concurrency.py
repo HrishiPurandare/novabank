@@ -68,7 +68,7 @@ def test_two_accounts_cannot_both_slip_under_the_daily_limit(user, make_account)
     first, second = make_account(user, balance="40000.00"), make_account(user, balance="40000.00")
     payee = Beneficiary.objects.create(
         owner=user,
-        name="Fatima Noor",
+        name="Rohit Patil",
         iban="AE070331234567890123456",
         status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=3),
@@ -109,7 +109,7 @@ def sent(user, make_account):
     The rejections below use AC04 (payee's side): the amount comes back, the fee doesn't."""
     account = make_account(user, balance="1000.00")
     payee = Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban="AE070331234567890123456", status="ACTIVE",
+        owner=user, name="Rohit Patil", iban="AE070331234567890123456", status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=3),
     )  # fmt: skip
     data = {"from_account": account.id, "beneficiary": payee.id, "amount": Decimal("250.00")}
@@ -178,17 +178,17 @@ def test_a_rejection_during_a_payment_from_the_same_account_never_deadlocks(sent
 
 def test_a_rejection_during_an_incoming_payment_never_deadlocks(sent, make_user, make_account):
     payment, account, _ = sent
-    omar = make_user(email="omar@example.com")
-    omars = make_account(omar, balance="500.00")
-    to_sara = Beneficiary.objects.create(
-        owner=omar, name="Sara Khan", iban=account.iban, status="ACTIVE",
+    aniket = make_user(email="aniket@example.com")
+    omars = make_account(aniket, balance="500.00")
+    to_priya = Beneficiary.objects.create(
+        owner=aniket, name="Priya Deshpande", iban=account.iban, status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=3),
     )  # fmt: skip
-    data = {"from_account": omars.id, "beneficiary": to_sara.id, "amount": Decimal("100.00")}
+    data = {"from_account": omars.id, "beneficiary": to_priya.id, "amount": Decimal("100.00")}
     results = run_together(
         [
             receive(answer(payment, "RJCT", "AC04")),
-            lambda: services.create_transfer(omar, data, idempotency_key="in", now=timezone.now()),
+            lambda: services.create_transfer(aniket, data, idempotency_key="in", now=timezone.now()),
         ]
     )
     assert all(r is not None and r[0] == "ok" for r in results), results
@@ -243,7 +243,7 @@ def test_five_wrong_payee_codes_at_once_are_checked_at_most_three_times(user, ma
     import re
 
     beneficiary = services.add_beneficiary(
-        user, name="Fatima Noor", iban="AE070331234567890123456", nickname="", now=timezone.now()
+        user, name="Rohit Patil", iban="AE070331234567890123456", nickname="", now=timezone.now()
     )
     wrong = a_wrong_code(re.search(r"is (\d{6})", mailoutbox[-1].body).group(1))
     checks = CountChecks(monkeypatch)
@@ -263,7 +263,7 @@ def test_a_lowering_confirmed_during_a_payment_uses_the_old_or_the_new_limit(use
 
     account = make_account(user, balance="100000.00")
     payee = Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban="AE070331234567890123456", status="ACTIVE",
+        owner=user, name="Rohit Patil", iban="AE070331234567890123456", status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=3),
     )  # fmt: skip
     change = limits.request_change(user, Decimal("10000"), timezone.now())

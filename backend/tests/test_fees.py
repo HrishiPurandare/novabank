@@ -24,7 +24,7 @@ ids = count(1)
 @pytest.fixture
 def payee(user):
     return Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban=EXTERNAL_IBAN, status="ACTIVE",
+        owner=user, name="Rohit Patil", iban=EXTERNAL_IBAN, status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )  # fmt: skip
 
@@ -86,9 +86,9 @@ def test_one_fils_short_moves_nothing(auth_api, make_account, user, payee):
 def test_own_account_and_novabank_payments_are_free(auth_api, make_account, make_user, user):
     current = make_account(user, balance="100.00")
     savings = make_account(user, balance="0.00", type="SAVINGS")
-    omar_account = make_account(make_user(email="omar@example.com", full_name="Omar Ali"))
+    aniket_account = make_account(make_user(email="aniket@example.com", full_name="Aniket Kulkarni"))
     novabank_payee = Beneficiary.objects.create(
-        owner=user, name="Omar Ali", iban=omar_account.iban, status="ACTIVE",
+        owner=user, name="Aniket Kulkarni", iban=aniket_account.iban, status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )  # fmt: skip
     own = send(auth_api, from_account=current.id, to_account=savings.id, amount="50.00").json()
@@ -261,13 +261,13 @@ def test_the_database_refuses_a_fee_line_that_is_the_payment_debit(user, everyda
 
 
 def test_a_beneficiary_says_what_paying_it_costs(auth_api, user, payee, make_account, make_user):
-    omar_account = make_account(make_user(email="omar@example.com", full_name="Omar Ali"))
+    aniket_account = make_account(make_user(email="aniket@example.com", full_name="Aniket Kulkarni"))
     Beneficiary.objects.create(
-        owner=user, name="Omar Ali", iban=omar_account.iban, status="ACTIVE",
+        owner=user, name="Aniket Kulkarni", iban=aniket_account.iban, status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )  # fmt: skip
     fees = {b["name"]: b["transfer_fee"] for b in auth_api.get("/api/beneficiaries/").json()["results"]}
-    assert fees == {"Fatima Noor": "2.00", "Omar Ali": "0.00"}
+    assert fees == {"Rohit Patil": "2.00", "Aniket Kulkarni": "0.00"}
 
 
 @pytest.mark.django_db(transaction=True)

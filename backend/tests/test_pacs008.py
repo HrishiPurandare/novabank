@@ -23,12 +23,12 @@ CREDITOR_IBAN = "AE070331234567890123456"
 def make_transfer(user, make_account):
     account = make_account(user, balance="0.00")
     beneficiary = Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban=CREDITOR_IBAN, status="ACTIVE"
+        owner=user, name="Rohit Patil", iban=CREDITOR_IBAN, status="ACTIVE"
     )
     counter = iter(range(1, 1000))
 
     def make(
-        kind="LOCAL", amount="1250.75", remarks="Invoice 2026-114", name="Fatima Noor", when=None, uetr=None
+        kind="LOCAL", amount="1250.75", remarks="Invoice 2026-114", name="Rohit Patil", when=None, uetr=None
     ):
         n = next(counter)
         when = when or datetime(2026, 11, 23, 10, 15, 0, tzinfo=DUBAI)  # a Monday morning
@@ -81,7 +81,7 @@ def test_the_message_carries_the_right_payment(make_transfer, user):
     assert text(xml, f"{tx}/p:PmtId/p:UETR") == str(transfer.uetr)
     assert text(xml, f"{tx}/p:Dbtr/p:Nm") == user.full_name
     assert text(xml, f"{tx}/p:DbtrAcct/p:Id/p:IBAN") == transfer.from_account.iban
-    assert text(xml, f"{tx}/p:Cdtr/p:Nm") == "Fatima Noor"
+    assert text(xml, f"{tx}/p:Cdtr/p:Nm") == "Rohit Patil"
     assert text(xml, f"{tx}/p:CdtrAcct/p:Id/p:IBAN") == CREDITOR_IBAN
     assert text(xml, f"{tx}/p:CdtrAgt/p:FinInstnId/p:Othr/p:Id") == "AE-BANK-033"  # bank code from the IBAN
     assert text(xml, "p:FIToFICstmrCdtTrf/p:GrpHdr/p:NbOfTxs") == "1"

@@ -12,7 +12,7 @@ import { Beneficiaries, UAE_IBAN, normaliseIban } from './beneficiaries';
 
 const beneficiary = (overrides: Partial<Beneficiary>): Beneficiary => ({
   id: 10,
-  name: 'Omar Ali',
+  name: 'Aniket Kulkarni',
   iban: 'AE070331234567890123456',
   iban_display: 'AE07 0331 2345 6789 0123 456',
   nickname: '',
@@ -108,7 +108,7 @@ describe('Beneficiaries page', () => {
 
   it('checks the IBAN format before calling the API', async () => {
     await open([]);
-    await type('add-name', 'Lina Haddad');
+    await type('add-name', 'Snehal Joshi');
     await type('add-iban', 'GB29 NWBK 6016 1331 9268 19');
     await click('add-submit');
     expect(text('add-iban-error')).toBe('A UAE IBAN is AE followed by 21 digits.');
@@ -117,18 +117,18 @@ describe('Beneficiaries page', () => {
 
   it('adds a beneficiary (IBAN sent without spaces) and asks for the emailed code', async () => {
     await open([]);
-    await type('add-name', '  Lina Haddad ');
+    await type('add-name', '  Snehal Joshi ');
     await type('add-iban', 'ae07 0331 2345 6789 0123 456');
     await click('add-submit');
     const req = http.expectOne((r) => r.method === 'POST' && r.url === '/api/beneficiaries/');
     expect(req.request.body).toEqual({
-      name: 'Lina Haddad',
+      name: 'Snehal Joshi',
       iban: 'AE070331234567890123456',
       nickname: '',
     });
-    await flush(req, beneficiary({ id: 20, name: 'Lina Haddad', status: 'PENDING' }), 201);
+    await flush(req, beneficiary({ id: 20, name: 'Snehal Joshi', status: 'PENDING' }), 201);
     expect(text('beneficiary-notice')).toBe(
-      'We emailed you a 6-digit code to confirm Lina Haddad.',
+      'We emailed you a 6-digit code to confirm Snehal Joshi.',
     );
     expect(el('otp-panel')).not.toBeNull();
     expect(el<HTMLInputElement>('add-name')!.value).toBe(''); // form cleared for the next one
@@ -136,7 +136,7 @@ describe('Beneficiaries page', () => {
 
   it("shows the API's reason when adding fails", async () => {
     await open([]);
-    await type('add-name', 'Lina Haddad');
+    await type('add-name', 'Snehal Joshi');
     await type('add-iban', 'AE070331234567890123456');
     await click('add-submit');
     await flush(
@@ -212,6 +212,6 @@ describe('Beneficiaries page', () => {
       204,
     );
     expect(el('beneficiary-10')).toBeNull();
-    expect(text('beneficiary-notice')).toBe('Omar Ali was removed.');
+    expect(text('beneficiary-notice')).toBe('Aniket Kulkarni was removed.');
   });
 });

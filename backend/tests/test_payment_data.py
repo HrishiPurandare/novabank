@@ -27,7 +27,7 @@ def current(make_account, user):
 
 @pytest.fixture
 def payee(user):
-    def make(iban=EXTERNAL_IBAN, name="Fatima Noor", hours_ago=48):
+    def make(iban=EXTERNAL_IBAN, name="Rohit Patil", hours_ago=48):
         return Beneficiary.objects.create(
             owner=user,
             name=name,
@@ -88,7 +88,7 @@ def test_a_line_break_at_the_end_is_trimmed_not_refused(auth_api, current, payee
 
 @pytest.mark.parametrize("field", ["name", "nickname"])
 def test_a_payee_name_or_nickname_with_a_control_character_is_refused(auth_api, field, mailoutbox):
-    body = {"name": "Fatima Noor", "iban": EXTERNAL_IBAN, field: "Fatima\x01Noor"}
+    body = {"name": "Rohit Patil", "iban": EXTERNAL_IBAN, field: "Rohit\x01Patil"}
     response = auth_api.post("/api/beneficiaries/", body, format="json")
     assert response.status_code == 400 and response.json()[field] == [TEXT_ERROR]
     assert not Beneficiary.objects.exists() and not mailoutbox
@@ -102,11 +102,11 @@ def test_a_persian_name_with_a_zero_width_non_joiner_is_accepted(auth_api, mailo
 def test_an_older_payee_name_with_a_control_character_still_pays_with_a_valid_message(
     auth_api, current, payee
 ):
-    old = payee(name="Fatima\x01Noor")  # saved before 1.2.3 refused such names
+    old = payee(name="Rohit\x01Patil")  # saved before 1.2.3 refused such names
     assert send(auth_api, current, old).status_code == 201
     xml = build_pacs008(Transfer.objects.get())
     assert validate(xml) == []
-    assert etree.fromstring(xml).findtext(".//p:Cdtr/p:Nm", namespaces=NS) == "FatimaNoor"
+    assert etree.fromstring(xml).findtext(".//p:Cdtr/p:Nm", namespaces=NS) == "RohitPatil"
 
 
 def test_an_older_remark_of_only_a_control_character_leaves_the_remittance_out(auth_api, current, payee):
@@ -140,7 +140,7 @@ def test_registration_refuses_141_characters_and_accepts_140(api, db):
 
 
 def test_registration_refuses_a_control_character_in_the_name(api, db):
-    body = {"email": "x@example.com", "full_name": "Sara\x01Khan", "password": "Corr3ct-Horse-Battery"}
+    body = {"email": "x@example.com", "full_name": "Priya\x01Khan", "password": "Corr3ct-Horse-Battery"}
     response = api.post("/api/auth/register/", body, format="json")
     assert response.status_code == 400 and response.json()["full_name"] == [TEXT_ERROR]
 
@@ -204,8 +204,8 @@ def test_a_novabank_iban_with_no_account_is_refused_like_a_frozen_account(
     auth_api, current, payee, make_user, make_account
 ):
     missing = payee(iban=make_uae_iban("9999999999999999"))  # bank code 999, no such account
-    frozen_account = make_account(make_user(email="omar@example.com"), status="FROZEN")
-    frozen = payee(iban=frozen_account.iban, name="Omar Ali")
+    frozen_account = make_account(make_user(email="aniket@example.com"), status="FROZEN")
+    frozen = payee(iban=frozen_account.iban, name="Aniket Kulkarni")
 
     no_account, to_frozen = send(auth_api, current, missing), send(auth_api, current, frozen)
     assert no_account.status_code == to_frozen.status_code == 400
@@ -219,15 +219,15 @@ def test_from_a_frozen_account_both_give_the_same_answer_too(
 ):
     Account.objects.filter(pk=current.pk).update(status="FROZEN")
     missing = payee(iban=make_uae_iban("9999999999999999"))
-    frozen = payee(iban=make_account(make_user(email="omar@example.com"), status="FROZEN").iban)
+    frozen = payee(iban=make_account(make_user(email="aniket@example.com"), status="FROZEN").iban)
     assert send(auth_api, current, missing).json() == send(auth_api, current, frozen).json()
 
 
 def test_a_novabank_iban_with_an_account_is_internal_and_another_bank_is_local(
     auth_api, current, payee, make_user, make_account
 ):
-    omar = make_account(make_user(email="omar@example.com"), balance="0.00")
-    internal = send(auth_api, current, payee(iban=omar.iban, name="Omar Ali")).json()
+    aniket = make_account(make_user(email="aniket@example.com"), balance="0.00")
+    internal = send(auth_api, current, payee(iban=aniket.iban, name="Aniket Kulkarni")).json()
     local = send(auth_api, current, payee()).json()
     assert (internal["kind"], internal["status"]) == ("INTERNAL", "COMPLETED")
     assert (local["kind"], local["status"]) == ("LOCAL", "PENDING")

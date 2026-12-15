@@ -35,7 +35,7 @@ const payment = (overrides: Partial<Transfer> = {}): Transfer => ({
   from_account: 1,
   to_account: null,
   beneficiary: 10,
-  creditor_name: 'Fatima Noor',
+  creditor_name: 'Rohit Patil',
   creditor_iban: 'AE070331234567890123456',
   amount: '250.00',
   currency: 'AED',
@@ -115,7 +115,7 @@ describe('Payments page', () => {
           status: 'COMPLETED',
           to_account: 2,
           beneficiary: null,
-          creditor_name: 'Sara Khan',
+          creditor_name: 'Priya Deshpande',
           amount: '1000',
           created_at: '2026-12-01T08:00:00Z',
           settlement_date: null,
@@ -125,7 +125,7 @@ describe('Payments page', () => {
     expect(rows()).toHaveLength(2);
     const [first, second] = rows();
     expect(cell(first, 'payment-date')).toBe('9 Dec 2026, 01:30');
-    expect(cell(first, 'payment-payee')).toBe('Fatima Noor');
+    expect(cell(first, 'payment-payee')).toBe('Rohit Patil');
     expect(cell(first, 'payment-reference')).toBe('TRF261208AB12CD34');
     expect(cell(first, 'payment-from')).toBe('Everyday');
     expect(cell(first, 'payment-amount')).toBe('AED 250.00');

@@ -185,24 +185,24 @@ def main() -> int:
     )
     check(request("GET", f"{BASE}/api/accounts/").status == 401, "data needs a login")
     wrong = request(
-        "POST", f"{BASE}/api/auth/login/", body={"email": "sara@example.com", "password": "wrong"}
+        "POST", f"{BASE}/api/auth/login/", body={"email": "priya@example.com", "password": "wrong"}
     )
     check(wrong.status == 401, "a wrong password is refused")
     check(request("GET", f"{BASE}/static/admin/css/base.css").status == 200, "Django static files are served")
 
-    sara, omar = login("sara@example.com"), login("omar@example.com")
-    accounts = request("GET", f"{BASE}/api/accounts/", token=sara).json()["results"]
-    check(len(accounts) == 2, "Sara sees her 2 accounts", str(len(accounts)))
-    omar_account = request("GET", f"{BASE}/api/accounts/", token=omar).json()["results"][0]["id"]
+    priya, aniket = login("priya@example.com"), login("aniket@example.com")
+    accounts = request("GET", f"{BASE}/api/accounts/", token=priya).json()["results"]
+    check(len(accounts) == 2, "Priya sees her 2 accounts", str(len(accounts)))
+    aniket_account = request("GET", f"{BASE}/api/accounts/", token=aniket).json()["results"][0]["id"]
     check(
-        request("GET", f"{BASE}/api/accounts/{omar_account}/", token=sara).status == 404,
-        "Sara can't open Omar's account (404, not 403)",
+        request("GET", f"{BASE}/api/accounts/{aniket_account}/", token=priya).status == 404,
+        "Priya can't open Aniket's account (404, not 403)",
     )
 
     print("\nAdd a beneficiary with the emailed code (SMTP -> Mailpit)")
     name = f"Smoke Test {run_id}"
     iban = uae_iban("033", run_id.rjust(16, "0"))  # bank 033: another bank, so a pacs.008 is made
-    created = request("POST", f"{BASE}/api/beneficiaries/", token=sara, body={"name": name, "iban": iban})
+    created = request("POST", f"{BASE}/api/beneficiaries/", token=priya, body={"name": name, "iban": iban})
     if not check(
         created.status == 201 and created.json()["status"] == "PENDING",
         "beneficiary created, pending",
@@ -210,15 +210,15 @@ def main() -> int:
     ):
         return finish(report)
     beneficiary = created.json()["id"]
-    code = otp_from_mailpit("sara@example.com", name)
+    code = otp_from_mailpit("priya@example.com", name)
     if not check(code is not None, "the code email arrived in Mailpit"):
         return finish(report)
     wrong_code = "000000" if code != "000000" else "111111"
     bad = request(
-        "POST", f"{BASE}/api/beneficiaries/{beneficiary}/confirm/", token=sara, body={"otp": wrong_code}
+        "POST", f"{BASE}/api/beneficiaries/{beneficiary}/confirm/", token=priya, body={"otp": wrong_code}
     )
     check(bad.status == 400 and bad.json().get("code") == "otp_invalid", "a wrong code is refused")
-    ok = request("POST", f"{BASE}/api/beneficiaries/{beneficiary}/confirm/", token=sara, body={"otp": code})
+    ok = request("POST", f"{BASE}/api/beneficiaries/{beneficiary}/confirm/", token=priya, body={"otp": code})
     check(ok.status == 200 and ok.json()["status"] == "ACTIVE", "the right code confirms it")
 
     print("\nSend money: limits, idempotency, ISO 20022")
@@ -232,7 +232,7 @@ def main() -> int:
     ):
         return finish(report)
     too_much = request(
-        "POST", f"{BASE}/api/transfers/", token=sara, headers={"Idempotency-Key": str(uuid.uuid4())},
+        "POST", f"{BASE}/api/transfers/", token=priya, headers={"Idempotency-Key": str(uuid.uuid4())},
         body={"from_account": source["id"], "beneficiary": beneficiary, "amount": "10000.01"},
     )  # fmt: skip
     check(
@@ -242,18 +242,18 @@ def main() -> int:
 
     key = str(uuid.uuid4())
     body = {"from_account": source["id"], "beneficiary": beneficiary, "amount": "1.00", "remarks": "smoke"}
-    first = request("POST", f"{BASE}/api/transfers/", token=sara, body=body, headers={"Idempotency-Key": key})
+    first = request("POST", f"{BASE}/api/transfers/", token=priya, body=body, headers={"Idempotency-Key": key})
     if not check(first.status == 201, "AED 1.00 sent", first.text[:200]):
         return finish(report)
     transfer = first.json()
-    again = request("POST", f"{BASE}/api/transfers/", token=sara, body=body, headers={"Idempotency-Key": key})
+    again = request("POST", f"{BASE}/api/transfers/", token=priya, body=body, headers={"Idempotency-Key": key})
     check(
         again.status == 201
         and again.headers.get("idempotent-replayed") == "true"
         and again.json()["id"] == transfer["id"],
         "the same Idempotency-Key replays it instead of paying twice",
     )
-    after = request("GET", f"{BASE}/api/accounts/{source['id']}/", token=sara).json()
+    after = request("GET", f"{BASE}/api/accounts/{source['id']}/", token=priya).json()
     # AED 1.00 and the AED 2.00 fee for another bank. Money is never a float, here either.
     expected = str(Decimal(source["balance"]) - Decimal("3.00"))
     check(
@@ -262,7 +262,7 @@ def main() -> int:
         f"{after['balance']} != {expected}",
     )
     statement = request(
-        "GET", f"{BASE}/api/accounts/{source['id']}/transactions/?search={run_id}", token=sara
+        "GET", f"{BASE}/api/accounts/{source['id']}/transactions/?search={run_id}", token=priya
     )
     rows = statement.json()["results"] if statement.status == 200 else []
     check(
@@ -271,7 +271,7 @@ def main() -> int:
         f"{len(rows)} rows",
     )
 
-    xml = request("GET", f"{BASE}/api/transfers/{transfer['id']}/pacs008/", token=sara)
+    xml = request("GET", f"{BASE}/api/transfers/{transfer['id']}/pacs008/", token=priya)
     check(xml.status == 200 and "xml" in xml.headers.get("content-type", ""), "pacs.008 XML is returned")
     try:
         # Our own API's response; Python's expat doesn't resolve external entities (no XXE).
@@ -325,23 +325,23 @@ def main() -> int:
     )
     now = request("GET", f"{BASE}/api/limits/", token=customer).json().get("daily_limit")
     check(now == "20000.00", "their limit is now AED 20,000.00", str(now))
-    saras = request("GET", f"{BASE}/api/limits/", token=sara).json().get("daily_limit")
-    check(saras == "50000.00", "Sara's limit stays AED 50,000.00", str(saras))
+    saras = request("GET", f"{BASE}/api/limits/", token=priya).json().get("daily_limit")
+    check(saras == "50000.00", "Priya's limit stays AED 50,000.00", str(saras))
 
     print("\nThe other bank answers (pacs.002 through the operator)")
     if not OPERATOR_PASSWORD:
         print("  SKIP  NOVABANK_OPERATOR_PASSWORD isn't set, so there is no operator to deliver answers")
         return finish(report)
-    as_customer = deliver(sara, pacs002(transfer, "RJCT", "AB08"))
+    as_customer = deliver(priya, pacs002(transfer, "RJCT", "AB08"))
     check(as_customer.status == 403, "a customer can't deliver an answer", str(as_customer.status))
     operator = login("operator@novabank.example", OPERATOR_PASSWORD)
 
     def balance() -> Decimal:
-        return Decimal(request("GET", f"{BASE}/api/accounts/{source['id']}/", token=sara).json()["balance"])
+        return Decimal(request("GET", f"{BASE}/api/accounts/{source['id']}/", token=priya).json()["balance"])
 
     before = balance()
     answered = deliver(operator, pacs002(transfer, "RJCT", "AB08"))
-    status = request("GET", f"{BASE}/api/transfers/{transfer['id']}/", token=sara).json()
+    status = request("GET", f"{BASE}/api/transfers/{transfer['id']}/", token=priya).json()
     check(
         answered.status == 200
         and balance() == before + Decimal("3.00")
@@ -350,14 +350,14 @@ def main() -> int:
         "AB08 (system failure) gives AED 1.00 and the AED 2.00 fee back",
         f"HTTP {answered.status}, {status.get('status')}, {status.get('fee_refunded')}",
     )
-    email = mail_containing("sara@example.com", transfer["reference"])
+    email = mail_containing("priya@example.com", transfer["reference"])
     check(
         email is not None and email.get("Subject") == "NovaBank: your payment wasn't accepted",
         "the customer gets the result email",
     )
 
     made = request(
-        "POST", f"{BASE}/api/transfers/", token=sara, headers={"Idempotency-Key": str(uuid.uuid4())},
+        "POST", f"{BASE}/api/transfers/", token=priya, headers={"Idempotency-Key": str(uuid.uuid4())},
         body={"from_account": source["id"], "beneficiary": beneficiary, "amount": "1.00"},
     )  # fmt: skip
     if not check(made.status == 201, "a second AED 1.00 sent, to be refused", made.text[:200]):
@@ -365,7 +365,7 @@ def main() -> int:
     second = made.json()
     before = balance()
     answered = deliver(operator, pacs002(second, "RJCT", "AC01"))
-    status = request("GET", f"{BASE}/api/transfers/{second['id']}/", token=sara).json()
+    status = request("GET", f"{BASE}/api/transfers/{second['id']}/", token=priya).json()
     check(
         answered.status == 200 and balance() == before + Decimal("1.00") and status["fee_refunded"] is False,
         "AC01 (wrong account) gives AED 1.00 back and keeps the fee",

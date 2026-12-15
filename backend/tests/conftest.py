@@ -20,7 +20,7 @@ def api():
 
 @pytest.fixture
 def make_user(db, django_user_model):
-    def make(email="sara@example.com", full_name="Sara Khan", password=PASSWORD, **extra):
+    def make(email="priya@example.com", full_name="Priya Deshpande", password=PASSWORD, **extra):
         return django_user_model.objects.create_user(
             email=email, full_name=full_name, password=password, **extra
         )

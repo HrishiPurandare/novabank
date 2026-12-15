@@ -218,7 +218,7 @@ def test_the_right_code_after_5_minutes_has_expired_and_changes_nothing(user, ma
 
 
 def test_a_payee_code_does_not_work_for_a_limit(user, mailoutbox):
-    payee = Beneficiary.objects.create(owner=user, name="Fatima Noor", iban="AE070331234567890123456")
+    payee = Beneficiary.objects.create(owner=user, name="Rohit Patil", iban="AE070331234567890123456")
     change = ask(user, "10000")
     payee_code = "123456" if last_code(mailoutbox) != "123456" else "654321"
     payee.otp_hash = otp.hash_code(payee.pk, payee_code)
@@ -374,7 +374,7 @@ def account(make_account, user):
 def trusted_payee(user):
     return Beneficiary.objects.create(
         owner=user,
-        name="Fatima Noor",
+        name="Rohit Patil",
         iban="AE070331234567890123456",
         status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=3),
@@ -423,7 +423,7 @@ def test_a_raised_limit_does_not_lift_the_new_payee_limit(user, account, mailout
     now = timezone.now()
     ask_and_confirm(user, "250000", mailoutbox, now=now - timedelta(hours=13))
     new_payee = Beneficiary.objects.create(
-        owner=user, name="Omar Ali", iban="AE070331234567890123457", status="ACTIVE", activated_at=now
+        owner=user, name="Aniket Kulkarni", iban="AE070331234567890123457", status="ACTIVE", activated_at=now
     )
     assert code_of(lambda: pay(user, account, new_payee, "10000.01", now, "a")) == "new_beneficiary_limit"
 
@@ -483,8 +483,8 @@ def test_the_otp_must_be_six_digits(auth_api, mailoutbox):
 def test_another_customer_can_neither_see_nor_change_my_requests(api, user, make_user, mailoutbox):
     mine = ask(user, "10000", timezone.now())
     code = last_code(mailoutbox)
-    omar = make_user(email="omar@example.com", full_name="Omar Ali")
-    token = api.post("/api/auth/login/", {"email": omar.email, "password": PASSWORD}, format="json")
+    aniket = make_user(email="aniket@example.com", full_name="Aniket Kulkarni")
+    token = api.post("/api/auth/login/", {"email": aniket.email, "password": PASSWORD}, format="json")
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {token.data['access']}")
     assert api.post(f"{URL}changes/{mine.pk}/confirm/", {"otp": code}, format="json").status_code == 404
     assert api.post(f"{URL}changes/{mine.pk}/cancel/").status_code == 404
@@ -522,7 +522,7 @@ def test_a_limit_code_does_not_work_for_a_payee(user):
     from payments import services
 
     payee = Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban="AE070331234567890123456",
+        owner=user, name="Rohit Patil", iban="AE070331234567890123456",
         otp_hash=otp.hash_code(otp.limit_subject(1), "123456"), otp_expires_at=NINE + timedelta(minutes=5),
     )  # fmt: skip
     assert code_of(lambda: services.confirm_beneficiary(payee, "123456", NINE)) == "otp_invalid"
@@ -544,7 +544,7 @@ def test_confirming_a_payee_deleted_meanwhile_is_not_found(user):
 
     from payments import services
 
-    payee = Beneficiary.objects.create(owner=user, name="Fatima Noor", iban="AE070331234567890123456")
+    payee = Beneficiary.objects.create(owner=user, name="Rohit Patil", iban="AE070331234567890123456")
     Beneficiary.objects.filter(pk=payee.pk).delete()
     with pytest.raises(NotFound):
         services.confirm_beneficiary(payee, "123456", NINE)

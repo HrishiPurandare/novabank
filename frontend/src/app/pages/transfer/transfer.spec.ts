@@ -32,7 +32,7 @@ const ACCOUNTS = [
 
 const beneficiary = (overrides: Partial<Beneficiary>): Beneficiary => ({
   id: 10,
-  name: 'Omar Ali',
+  name: 'Aniket Kulkarni',
   iban: 'AE070331234567890123456',
   iban_display: 'AE07 0331 2345 6789 0123 456',
   nickname: '',
@@ -57,7 +57,7 @@ const result = (overrides: Partial<TransferResult> = {}): TransferResult => ({
   from_account: 1,
   to_account: 2,
   beneficiary: null,
-  creditor_name: 'Sara Khan',
+  creditor_name: 'Priya Deshpande',
   creditor_iban: 'AE769991043321819600134',
   amount: '250.00',
   currency: 'AED',
@@ -216,7 +216,7 @@ describe('Transfer page', () => {
     await click('dest-beneficiary');
     const payees = [...el<HTMLSelectElement>('transfer-beneficiary')!.options].map((o) => o.text);
     expect(payees).toHaveLength(1);
-    expect(payees[0]).toContain('Omar Ali'); // not the one still waiting for its code
+    expect(payees[0]).toContain('Aniket Kulkarni'); // not the one still waiting for its code
   });
 
   it('preselects the beneficiary from the "Send money" link', async () => {
@@ -315,7 +315,7 @@ describe('Transfer page', () => {
     await open('10');
     await type('transfer-amount', '100');
     expect(text('live-from')).toBe('Everyday');
-    expect(text('live-to')).toContain('Omar Ali');
+    expect(text('live-to')).toContain('Aniket Kulkarni');
     expect(text('live-amount')).toBe('AED 100.00');
     expect(text('live-fee')).toBe('AED 2.00');
     expect(text('live-total')).toBe('AED 102.00');
@@ -367,7 +367,7 @@ describe('Transfer page', () => {
     expect(text('live-to')).toContain('Rainy day');
     expect(text('live-fee')).toBe('Free');
     await click('dest-beneficiary');
-    expect(text('live-to')).toContain('Omar Ali');
+    expect(text('live-to')).toContain('Aniket Kulkarni');
     expect(text('live-fee')).toBe('AED 2.00');
   });
 

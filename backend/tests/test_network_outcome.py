@@ -33,7 +33,7 @@ def everyday(make_account, user):
 @pytest.fixture
 def payee(user):
     return Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban=EXTERNAL_IBAN, status="ACTIVE",
+        owner=user, name="Rohit Patil", iban=EXTERNAL_IBAN, status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )  # fmt: skip
 

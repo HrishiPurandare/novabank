@@ -35,14 +35,14 @@ class DemoCustomer:
 
 CUSTOMERS = (
     DemoCustomer(
-        "sara@example.com",
-        "Sara Khan",
+        "priya@example.com",
+        "Priya Deshpande",
         ((T.CURRENT, "Everyday", "ACTIVE"), (T.SAVINGS, "Rainy day", "ACTIVE")),
     ),
-    DemoCustomer("omar@example.com", "Omar Ali", ((T.CURRENT, "Main", "ACTIVE"),)),
+    DemoCustomer("aniket@example.com", "Aniket Kulkarni", ((T.CURRENT, "Main", "ACTIVE"),)),
     DemoCustomer(
-        "lina@example.com",
-        "Lina Haddad",
+        "snehal@example.com",
+        "Snehal Joshi",
         (
             (T.PREMIER, "Premier", "ACTIVE"),
             (T.SAVINGS, "School fees", "ACTIVE"),

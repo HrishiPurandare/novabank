@@ -73,7 +73,7 @@ docker compose up --build --wait
 
 | Open | What |
 |---|---|
-| http://localhost:8080 | The bank. Log in as `sara@example.com` / `NovaBank-Demo-2026` (also `omar@`, `lina@`) |
+| http://localhost:8080 | The bank. Log in as `priya@example.com` / `NovaBank-Demo-2026` (also `aniket@`, `snehal@`) |
 | http://localhost:8025 | Mailpit: the inbox that catches OTP emails |
 | http://localhost:8080/api/docs/ | API documentation (Swagger UI) |
 
@@ -98,7 +98,7 @@ python3.13 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env
 python manage.py migrate
-python manage.py seed             # demo customers: sara@ / omar@ / lina@example.com, password NovaBank-Demo-2026
+python manage.py seed             # demo customers: priya@ / aniket@ / snehal@example.com, password NovaBank-Demo-2026
 python manage.py runserver        # http://localhost:8000/api/docs
 ```
 

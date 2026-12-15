@@ -13,7 +13,7 @@ REFRESH = "/api/auth/refresh/"
 ME = "/api/auth/me/"
 
 
-def login(api, email="sara@example.com", password=PASSWORD):
+def login(api, email="priya@example.com", password=PASSWORD):
     return api.post(LOGIN, {"email": email, "password": password}, format="json")
 
 
@@ -21,17 +21,17 @@ def login(api, email="sara@example.com", password=PASSWORD):
 
 
 def test_register_creates_a_customer_and_never_returns_the_password(api, db, django_user_model):
-    body = {"email": "Omar@Example.com", "full_name": "Omar Ali", "password": PASSWORD}
+    body = {"email": "Aniket@Example.com", "full_name": "Aniket Kulkarni", "password": PASSWORD}
     response = api.post(REGISTER, body, format="json")
     assert response.status_code == 201
     assert response.json().keys() == {"id", "email", "full_name", "date_joined"}
-    assert response.json()["email"] == "omar@example.com"  # stored lower-case
-    stored = django_user_model.objects.get(email="omar@example.com")
+    assert response.json()["email"] == "aniket@example.com"  # stored lower-case
+    stored = django_user_model.objects.get(email="aniket@example.com")
     assert stored.password != PASSWORD and stored.check_password(PASSWORD)  # hashed
 
 
 def test_register_rejects_a_duplicate_email_whatever_its_case(api, user):
-    body = {"email": "SARA@example.com", "full_name": "Someone Else", "password": PASSWORD}
+    body = {"email": "PRIYA@example.com", "full_name": "Someone Else", "password": PASSWORD}
     response = api.post(REGISTER, body, format="json")
     assert response.status_code == 400
     assert "email" in response.json()
@@ -39,18 +39,18 @@ def test_register_rejects_a_duplicate_email_whatever_its_case(api, user):
 
 @pytest.mark.parametrize(
     "password",
-    ["Short1!", "password1234", "1234567890123", "omar.ali.example"],
+    ["Short1!", "password1234", "1234567890123", "aniket.ali.example"],
     ids=["too-short", "common", "all-digits", "similar-to-email"],
 )
 def test_register_enforces_password_rules(api, db, password):
-    body = {"email": "omar.ali@example.com", "full_name": "Omar Ali", "password": password}
+    body = {"email": "aniket.ali@example.com", "full_name": "Aniket Kulkarni", "password": password}
     response = api.post(REGISTER, body, format="json")
     assert response.status_code == 400
 
 
 @pytest.mark.parametrize("missing", ["email", "full_name", "password"])
 def test_register_requires_every_field(api, db, missing):
-    body = {"email": "omar@example.com", "full_name": "Omar Ali", "password": PASSWORD}
+    body = {"email": "aniket@example.com", "full_name": "Aniket Kulkarni", "password": PASSWORD}
     body.pop(missing)
     assert api.post(REGISTER, body, format="json").status_code == 400
 

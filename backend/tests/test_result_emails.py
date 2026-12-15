@@ -27,7 +27,7 @@ def payee(user):
     from payments.models import Beneficiary
 
     return Beneficiary.objects.create(
-        owner=user, name="Fatima Noor", iban="AE070331234567890123456", status="ACTIVE",
+        owner=user, name="Rohit Patil", iban="AE070331234567890123456", status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )  # fmt: skip
 
@@ -63,7 +63,7 @@ def test_a_system_failure_email_says_amount_and_fee_are_back(user, everyday, pay
     assert email.subject == SUBJECT_REJECTED
     assert "A technical problem stopped this payment. Nothing is wrong with your details." in email.body
     assert "AED 100.00 and the AED 2.00 fee are back in Everyday." in email.body
-    assert transfer.reference in email.body and "Fatima Noor" in email.body
+    assert transfer.reference in email.body and "Rohit Patil" in email.body
 
 
 def test_a_wrong_account_email_says_the_fee_is_kept(user, everyday, payee, deliver):
@@ -87,7 +87,7 @@ def test_a_completed_payment_gets_one_email(user, everyday, payee, deliver):
     transfer = pay(user, everyday, payee)
     deliver(transfer, "ACSC")
     assert [m.subject for m in mail.outbox] == ["NovaBank: your payment is complete"]
-    assert "AED 100.00 to Fatima Noor is complete." in mail.outbox[0].body
+    assert "AED 100.00 to Rohit Patil is complete." in mail.outbox[0].body
 
 
 @pytest.mark.parametrize("status", ["ACSP", "PDNG", "XXXX"])
@@ -138,7 +138,7 @@ def test_compliance_unstated_and_unknown_codes_send_identical_emails(make_user, 
         customer = make_user(email=f"{code.lower()}@example.com", full_name="Same Name")
         account = make_account(customer, balance="1000.00", nickname="Everyday")
         beneficiary = Beneficiary.objects.create(
-            owner=customer, name="Fatima Noor", iban=payee.iban, status="ACTIVE",
+            owner=customer, name="Rohit Patil", iban=payee.iban, status="ACTIVE",
             activated_at=timezone.now() - timedelta(days=2),
         )  # fmt: skip
         transfer = pay(customer, account, beneficiary)

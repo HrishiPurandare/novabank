@@ -29,18 +29,18 @@ def savings(make_account, user):
 
 
 @pytest.fixture
-def omar(make_user):
-    return make_user(email="omar@example.com", full_name="Omar Ali")
+def aniket(make_user):
+    return make_user(email="aniket@example.com", full_name="Aniket Kulkarni")
 
 
 @pytest.fixture
-def omar_account(make_account, omar):
-    return make_account(omar, balance="100.00")
+def aniket_account(make_account, aniket):
+    return make_account(aniket, balance="100.00")
 
 
 @pytest.fixture
 def make_beneficiary(user):
-    def make(iban=EXTERNAL_IBAN, name="Fatima Noor", hours_ago=48, status="ACTIVE"):
+    def make(iban=EXTERNAL_IBAN, name="Rohit Patil", hours_ago=48, status="ACTIVE"):
         activated = timezone.now() - timedelta(hours=hours_ago) if status == "ACTIVE" else None
         return Beneficiary.objects.create(
             owner=user, name=name, iban=iban, status=status, activated_at=activated
@@ -73,15 +73,17 @@ def test_own_account_transfer_moves_money_instantly(auth_api, current, savings):
     assert savings.transactions.get().balance_after == Decimal("5250.50")
 
 
-def test_transfer_to_another_novabank_customer_is_instant(auth_api, current, omar_account, make_beneficiary):
-    beneficiary = make_beneficiary(iban=omar_account.iban, name="Omar Ali")
+def test_transfer_to_another_novabank_customer_is_instant(
+    auth_api, current, aniket_account, make_beneficiary
+):
+    beneficiary = make_beneficiary(iban=aniket_account.iban, name="Aniket Kulkarni")
     response = send(
         auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1000.00", remarks="Rent"
     )
     assert response.json()["kind"] == "INTERNAL" and response.json()["status"] == "COMPLETED"
-    assert balance(omar_account) == Decimal("1100.00")
-    credit = omar_account.transactions.get()
-    assert credit.counterparty == "Sara Khan" and "Rent" in credit.description
+    assert balance(aniket_account) == Decimal("1100.00")
+    credit = aniket_account.transactions.get()
+    assert credit.counterparty == "Priya Deshpande" and "Rent" in credit.description
 
 
 def test_transfer_to_another_bank_is_pending_and_only_debits(auth_api, current, make_beneficiary):
@@ -139,9 +141,9 @@ def test_a_frozen_account_cannot_send(auth_api, current, savings):
     )
 
 
-def test_a_frozen_account_cannot_receive(auth_api, current, omar_account, make_beneficiary):
-    Account.objects.filter(pk=omar_account.pk).update(status="FROZEN")
-    beneficiary = make_beneficiary(iban=omar_account.iban)
+def test_a_frozen_account_cannot_receive(auth_api, current, aniket_account, make_beneficiary):
+    Account.objects.filter(pk=aniket_account.pk).update(status="FROZEN")
+    beneficiary = make_beneficiary(iban=aniket_account.iban)
     response = send(auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1")
     assert code(response) == "destination_unavailable"
 
@@ -152,13 +154,13 @@ def test_a_pending_beneficiary_cannot_be_paid(auth_api, current, make_beneficiar
     assert code(response) == "beneficiary_not_active"
 
 
-def test_other_customers_accounts_and_beneficiaries_are_404(auth_api, current, omar, omar_account):
-    theirs = Beneficiary.objects.create(owner=omar, name="X", iban=EXTERNAL_IBAN, status="ACTIVE")
-    from_theirs = send(auth_api, from_account=omar_account.id, to_account=current.id, amount="1")
-    to_theirs = send(auth_api, from_account=current.id, to_account=omar_account.id, amount="1")
+def test_other_customers_accounts_and_beneficiaries_are_404(auth_api, current, aniket, aniket_account):
+    theirs = Beneficiary.objects.create(owner=aniket, name="X", iban=EXTERNAL_IBAN, status="ACTIVE")
+    from_theirs = send(auth_api, from_account=aniket_account.id, to_account=current.id, amount="1")
+    to_theirs = send(auth_api, from_account=current.id, to_account=aniket_account.id, amount="1")
     via_theirs = send(auth_api, from_account=current.id, beneficiary=theirs.id, amount="1")
     assert from_theirs.status_code == to_theirs.status_code == via_theirs.status_code == 404
-    assert balance(omar_account) == Decimal("100.00")
+    assert balance(aniket_account) == Decimal("100.00")
 
 
 # ---------- remarks and names: the statement line keeps the whole text (D-1) ----------
@@ -176,13 +178,13 @@ def fits_its_column(line: Transaction) -> bool:
 @pytest.mark.parametrize("length", [115, 116, 140])
 def test_a_remark_up_to_140_characters_is_kept_whole(auth_api, current, make_beneficiary, length):
     remark = "r" * length
-    beneficiary = make_beneficiary()  # "Fatima Noor": 11 characters
+    beneficiary = make_beneficiary()  # "Rohit Patil": 11 characters
     response = send(
         auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1.00", remarks=remark
     )
     assert response.status_code == 201, response.content
     line = Transaction.objects.get(category="TRANSFER_OUT")  # the fee line is the other one
-    assert line.description == f"Transfer to Fatima Noor: {remark}" and fits_its_column(line)
+    assert line.description == f"Transfer to Rohit Patil: {remark}" and fits_its_column(line)
 
 
 def test_the_longest_name_and_the_longest_remark_fit_together(auth_api, current, make_beneficiary):
@@ -197,15 +199,15 @@ def test_the_longest_name_and_the_longest_remark_fit_together(auth_api, current,
 
 
 def test_a_150_character_customer_name_fits_the_payees_statement(
-    auth_api, user, current, omar_account, make_beneficiary
+    auth_api, user, current, aniket_account, make_beneficiary
 ):
     type(user).objects.filter(pk=user.pk).update(full_name="S" * 150)  # the longest name a customer can have
-    beneficiary = make_beneficiary(iban=omar_account.iban, name="Omar Ali")
+    beneficiary = make_beneficiary(iban=aniket_account.iban, name="Aniket Kulkarni")
     response = send(
         auth_api, from_account=current.id, beneficiary=beneficiary.id, amount="1.00", remarks="r" * 140
     )
     assert response.status_code == 201, response.content
-    credit = omar_account.transactions.get()
+    credit = aniket_account.transactions.get()
     assert credit.counterparty == "S" * 150 and fits_its_column(credit)
 
 
@@ -283,7 +285,7 @@ def test_yesterday_in_dubai_does_not_count_even_if_it_is_today_in_utc(user, curr
         status="PENDING",
         from_account=current,
         beneficiary=beneficiary,
-        creditor_name="Fatima Noor",
+        creditor_name="Rohit Patil",
         creditor_iban=EXTERNAL_IBAN,
         amount=Decimal("40000"),
         idempotency_key="k1",
@@ -364,13 +366,13 @@ def test_the_idempotency_key_is_required(auth_api, current, savings):
     assert response.status_code == 400 and code(response) == "idempotency_key_required"
 
 
-def test_idempotency_keys_are_per_customer(auth_api, api, current, savings, omar, make_account):
+def test_idempotency_keys_are_per_customer(auth_api, api, current, savings, aniket, make_account):
     send(auth_api, key="shared", from_account=current.id, to_account=savings.id, amount="1.00")
-    omar_a, omar_b = make_account(omar, balance="10.00"), make_account(omar, balance="0.00")
-    token = api.post("/api/auth/login/", {"email": omar.email, "password": PASSWORD}, format="json").json()
+    aniket_a, aniket_b = make_account(aniket, balance="10.00"), make_account(aniket, balance="0.00")
+    token = api.post("/api/auth/login/", {"email": aniket.email, "password": PASSWORD}, format="json").json()
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {token['access']}")
     assert (
-        send(api, key="shared", from_account=omar_a.id, to_account=omar_b.id, amount="2.00").status_code
+        send(api, key="shared", from_account=aniket_a.id, to_account=aniket_b.id, amount="2.00").status_code
         == 201
     )
 
@@ -378,7 +380,7 @@ def test_idempotency_keys_are_per_customer(auth_api, api, current, savings, omar
 # ---------- reading transfers ----------
 
 
-def test_transfers_list_and_detail_are_owner_only(auth_api, current, savings, omar, make_account):
+def test_transfers_list_and_detail_are_owner_only(auth_api, current, savings, aniket, make_account):
     mine = send(auth_api, from_account=current.id, to_account=savings.id, amount="1.00").json()
     assert [t["id"] for t in auth_api.get(URL).json()["results"]] == [mine["id"]]
     assert auth_api.get(f"{URL}{mine['id']}/").status_code == 200
@@ -401,25 +403,25 @@ def test_payments_can_be_filtered_by_status(auth_api, current, savings):
     assert refused.json() == {"status": ["Choose PENDING, COMPLETED or REJECTED."]}
 
 
-def test_another_customers_payment_is_404_like_a_missing_one(auth_api, current, omar, make_account):
+def test_another_customers_payment_is_404_like_a_missing_one(auth_api, current, aniket, make_account):
     from payments.services import create_transfer
 
     # A payment to another bank: the kind whose message (names, IBANs) would leak.
     payee = Beneficiary.objects.create(
-        owner=omar,
-        name="Fatima Noor",
+        owner=aniket,
+        name="Rohit Patil",
         iban=EXTERNAL_IBAN,
         status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )
     theirs, _ = create_transfer(
-        omar,
+        aniket,
         {
-            "from_account": make_account(omar, balance="100.00").id,
+            "from_account": make_account(aniket, balance="100.00").id,
             "beneficiary": payee.id,
             "amount": Decimal("1.00"),
         },
-        idempotency_key="omar-1",
+        idempotency_key="aniket-1",
         now=timezone.now(),
     )
     assert theirs.kind == "LOCAL"
@@ -429,8 +431,8 @@ def test_another_customers_payment_is_404_like_a_missing_one(auth_api, current, 
         assert response.status_code == 404 and response.json() == missing.json()
         assert APIClient().get(path).status_code == 401  # control: the path exists behind a login
     assert theirs.id not in [t["id"] for t in auth_api.get(URL).json()["results"]]
-    omar_api = APIClient()
-    token = omar_api.post("/api/auth/login/", {"email": omar.email, "password": PASSWORD}, format="json")
-    omar_api.credentials(HTTP_AUTHORIZATION=f"Bearer {token.json()['access']}")
+    aniket_api = APIClient()
+    token = aniket_api.post("/api/auth/login/", {"email": aniket.email, "password": PASSWORD}, format="json")
+    aniket_api.credentials(HTTP_AUTHORIZATION=f"Bearer {token.json()['access']}")
     for path in [f"{URL}{theirs.id}/", f"{URL}{theirs.id}/pacs008/"]:
-        assert omar_api.get(path).status_code == 200  # control: the owner sees it
+        assert aniket_api.get(path).status_code == 200  # control: the owner sees it

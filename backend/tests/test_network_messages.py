@@ -28,7 +28,7 @@ def current(make_account, user):
 
 @pytest.fixture
 def payee(user):
-    def make(iban=EXTERNAL_IBAN, name="Fatima Noor"):
+    def make(iban=EXTERNAL_IBAN, name="Rohit Patil"):
         return Beneficiary.objects.create(
             owner=user, name=name, iban=iban, status="ACTIVE", activated_at=timezone.now() - timedelta(days=2)
         )
@@ -63,8 +63,8 @@ def test_a_payment_to_another_bank_keeps_its_settlement_date(auth_api, current, 
 
 def test_payments_inside_novabank_send_no_message(auth_api, current, payee, user, make_user, make_account):
     savings = make_account(user, type="SAVINGS")
-    omar = make_account(make_user(email="omar@example.com"))
-    send(auth_api, current, payee(iban=omar.iban, name="Omar Ali"))
+    aniket = make_account(make_user(email="aniket@example.com"))
+    send(auth_api, current, payee(iban=aniket.iban, name="Aniket Kulkarni"))
     body = {"from_account": current.id, "to_account": savings.id, "amount": "1.00"}
     auth_api.post(URL, body, format="json", HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
     assert Transfer.objects.count() == 2
@@ -75,8 +75,8 @@ def test_payments_inside_novabank_send_no_message(auth_api, current, payee, user
 def test_the_message_shown_is_the_one_sent_even_after_names_change(auth_api, current, payee, user):
     transfer = send(auth_api, current, payee())
     sent = bytes(NetworkMessage.objects.get().body)
-    type(user).objects.filter(pk=user.pk).update(full_name="Sara Khan Al Mansoori")  # edited in the admin
-    Transfer.objects.filter(pk=transfer.pk).update(creditor_name="Fatima N.")
+    type(user).objects.filter(pk=user.pk).update(full_name="Priya Deshpande Kale")  # edited in the admin
+    Transfer.objects.filter(pk=transfer.pk).update(creditor_name="Rohit P.")
 
     response = auth_api.get(f"{URL}{transfer.id}/pacs008/")
     assert response.content == sent
@@ -163,14 +163,14 @@ def test_seed_reset_works_after_a_demo_customer_paid_another_bank(db, settings):
 
     settings.DEBUG = True
     call_command("seed", "--today", "2026-11-22")
-    sara = Account.objects.get(owner__email="sara@example.com", type="CURRENT")
+    priya = Account.objects.get(owner__email="priya@example.com", type="CURRENT")
     payee = Beneficiary.objects.create(
-        owner=sara.owner, name="Fatima Noor", iban=EXTERNAL_IBAN, status="ACTIVE",
+        owner=priya.owner, name="Rohit Patil", iban=EXTERNAL_IBAN, status="ACTIVE",
         activated_at=timezone.now() - timedelta(days=2),
     )  # fmt: skip
     create_transfer(
-        sara.owner,
-        {"from_account": sara.id, "beneficiary": payee.id, "amount": Decimal("100.00")},
+        priya.owner,
+        {"from_account": priya.id, "beneficiary": payee.id, "amount": Decimal("100.00")},
         idempotency_key="before-reset",
         now=timezone.now(),
     )

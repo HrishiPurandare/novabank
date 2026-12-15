@@ -86,7 +86,7 @@ def test_seeded_data_looks_like_a_real_bank(seeded):
 
 def test_demo_customers_can_log_in(api, seeded):
     response = api.post(
-        "/api/auth/login/", {"email": "sara@example.com", "password": DEMO_PASSWORD}, format="json"
+        "/api/auth/login/", {"email": "priya@example.com", "password": DEMO_PASSWORD}, format="json"
     )
     assert response.status_code == 200
 
@@ -125,14 +125,18 @@ def test_reset_works_after_demo_customers_have_made_transfers(db, settings):
 
     settings.DEBUG = True
     call_command("seed", "--today", "2026-11-22")
-    sara = Account.objects.get(owner__email="sara@example.com", type="CURRENT")
-    omar = Account.objects.get(owner__email="omar@example.com")
+    priya = Account.objects.get(owner__email="priya@example.com", type="CURRENT")
+    aniket = Account.objects.get(owner__email="aniket@example.com")
     payee = Beneficiary.objects.create(
-        owner=sara.owner, name="Omar Ali", iban=omar.iban, status="ACTIVE", activated_at=timezone.now()
+        owner=priya.owner,
+        name="Aniket Kulkarni",
+        iban=aniket.iban,
+        status="ACTIVE",
+        activated_at=timezone.now(),
     )
     create_transfer(
-        sara.owner,
-        {"from_account": sara.id, "beneficiary": payee.id, "amount": Decimal("100.00")},
+        priya.owner,
+        {"from_account": priya.id, "beneficiary": payee.id, "amount": Decimal("100.00")},
         idempotency_key="before-reset",
         now=timezone.now(),
     )

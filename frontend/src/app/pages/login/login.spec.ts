@@ -5,10 +5,10 @@ import { Router, provideRouter } from '@angular/router';
 
 import { Login, messageFor, safeReturnUrl } from './login';
 
-const SARA = {
+const PRIYA = {
   id: 1,
-  email: 'sara@example.com',
-  full_name: 'Sara Khan',
+  email: 'priya@example.com',
+  full_name: 'Priya Deshpande',
   date_joined: '2026-11-01T00:00:00Z',
 };
 
@@ -53,7 +53,7 @@ describe('Login page', () => {
   });
 
   it('rejects a malformed email before calling the API', async () => {
-    type('login-email', 'sara-at-example');
+    type('login-email', 'priya-at-example');
     type('login-password', 'whatever');
     await submit();
     expect(el('login-email-error')?.textContent).toContain('valid email');
@@ -62,18 +62,18 @@ describe('Login page', () => {
 
   it('logs in and goes to the page the user came from', async () => {
     fixture.componentRef.setInput('returnUrl', '/accounts?tab=savings');
-    type('login-email', '  sara@example.com ');
+    type('login-email', '  priya@example.com ');
     type('login-password', 'NovaBank-Demo-2026');
     await submit();
     const call = http.expectOne('/api/auth/login/');
-    expect(call.request.body.email).toBe('sara@example.com'); // trimmed
+    expect(call.request.body.email).toBe('priya@example.com'); // trimmed
     call.flush({ access: 'A', refresh: 'R' });
-    http.expectOne('/api/auth/me/').flush(SARA);
+    http.expectOne('/api/auth/me/').flush(PRIYA);
     expect(navigate).toHaveBeenCalledWith('/accounts?tab=savings');
   });
 
   it('disables the button while logging in, so a double click sends one request', async () => {
-    type('login-email', 'sara@example.com');
+    type('login-email', 'priya@example.com');
     type('login-password', 'x');
     await submit();
     expect((el('login-submit') as HTMLButtonElement).disabled).toBe(true);
@@ -85,7 +85,7 @@ describe('Login page', () => {
   });
 
   it('shows the API error and lets the user try again', async () => {
-    type('login-email', 'sara@example.com');
+    type('login-email', 'priya@example.com');
     type('login-password', 'wrong');
     await submit();
     http
