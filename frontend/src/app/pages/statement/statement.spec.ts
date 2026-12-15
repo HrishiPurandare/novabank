@@ -182,6 +182,59 @@ describe('Statement page', () => {
     expect(credit.classList).toContain('credit');
   });
 
+  it('groups the rows under one heading per Dubai day, newest first', async () => {
+    await openWith(
+      '/accounts/1',
+      page([
+        tx({}), // 03:30 on 21 Nov in Dubai
+        tx({ id: 2, reference: 'LDG261125000002', created_at: '2026-11-20T20:00:00Z' }), // 00:00, 21 Nov
+        tx({ id: 3, reference: 'LDG261125000003', created_at: '2026-11-20T19:59:00Z' }), // 23:59, 20 Nov
+      ]),
+    );
+    const headings = [
+      ...harness.routeNativeElement!.querySelectorAll('[data-testid="day-heading"]'),
+    ].map((h) => h.textContent!.trim());
+    expect(headings).toEqual(['Saturday 21 Nov 2026', 'Friday 20 Nov 2026']);
+    // One <tbody> per day, headed by a rowgroup header, so screen readers tie the day to its rows.
+    const bodies = harness.routeNativeElement!.querySelectorAll(
+      '[data-testid="statement-table"] tbody',
+    );
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].querySelector('th')!.getAttribute('scope')).toBe('rowgroup');
+    expect(bodies[0].querySelectorAll('[data-test-role="transaction"]')).toHaveLength(2);
+    expect(rows()).toHaveLength(3);
+    // Each row still carries its full date for screen readers and tests; only the time shows.
+    expect(rows()[2].querySelector('[data-testid="tx-date"]')!.textContent!.trim()).toBe(
+      '20 Nov 2026, 23:59',
+    );
+  });
+
+  it('shows the balance in the band with the IBAN, and frozen accounts say so', async () => {
+    await open('/accounts/1');
+    await flush(http.expectOne('/api/accounts/1/'), { ...ACCOUNT, status: 'FROZEN' });
+    await flush(txRequest(), page([]));
+    expect(el('statement-balance')!.closest('.band')).not.toBeNull();
+    expect(el('statement-iban')!.closest('.band')).not.toBeNull();
+    expect(text('statement-frozen')).toBe('Frozen');
+  });
+
+  it('on phones the filters open from a button that says whether they are open', async () => {
+    await openWith('/accounts/1', page([tx({})]));
+    const toggle = el('filters-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe(el('filters')!.id);
+    expect(el('filters')!.classList).not.toContain('open');
+    toggle.click();
+    await harness.fixture.whenStable();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(el('filters')!.classList).toContain('open');
+  });
+
+  it('the filters start open when the address already has one', async () => {
+    await openWith('/accounts/1?category=REFUND', page([]));
+    expect(el('filters-toggle')!.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('a refund line is labelled and can be filtered on', async () => {
     await openWith(
       '/accounts/1?category=REFUND',

@@ -1,5 +1,13 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -27,6 +35,23 @@ export class Beneficiaries implements OnInit {
 
   readonly state = signal<ListState>('loading');
   readonly beneficiaries = signal<Beneficiary[]>([]);
+
+  private readonly injector = inject(Injector);
+
+  /** The add panel starts open only once the list has loaded empty (no flash while loading). */
+  private readonly addOpen = signal<boolean | null>(null);
+  readonly addShown = computed(
+    () => this.addOpen() ?? (this.state() === 'ready' && this.beneficiaries().length === 0),
+  );
+  toggleAdd(): void {
+    const open = !this.addShown();
+    this.addOpen.set(open);
+    if (open) {
+      afterNextRender(() => document.getElementById('b-name')?.focus(), {
+        injector: this.injector,
+      });
+    }
+  }
 
   readonly adding = signal(false);
   readonly addError = signal<ApiProblem | null>(null);
@@ -88,8 +113,11 @@ export class Beneficiaries implements OnInit {
       next: (created) => {
         this.beneficiaries.update((list) => [...list, created]);
         this.addForm.reset();
+        this.addOpen.set(false); // the code step below is what matters now
         this.adding.set(false);
         this.startConfirm(created.id);
+        // The submit button just went away with the panel: put focus on the code instead.
+        afterNextRender(() => document.getElementById('otp')?.focus(), { injector: this.injector });
         this.notice.set(`We emailed you a 6-digit code to confirm ${created.name}.`);
       },
       error: (err: unknown) => {

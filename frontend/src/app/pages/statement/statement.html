@@ -1,4 +1,4 @@
-<main class="card wide">
+<main class="page">
   <a routerLink="/accounts" class="back" data-testid="back-to-accounts">← All accounts</a>
 
   @switch (accountState().kind) {
@@ -10,24 +10,28 @@
     }
     @default {
       @if (account(); as account) {
-        <header class="statement-head" data-testid="statement-header">
+        <header class="page-header" data-testid="statement-header">
           <div>
             <h1 data-testid="statement-account-name">
               {{ account.nickname || account.type_label }}
             </h1>
             <span class="muted">{{ account.type_label }}</span>
-            <code data-testid="statement-iban">{{ account.iban_display }}</code>
           </div>
-          <div class="right">
-            <span class="muted">Available balance</span>
-            <span class="balance big" data-testid="statement-balance">{{
+        </header>
+        <section class="band statement-band" aria-label="Balance">
+          <div class="total">
+            <span class="band-label">Available balance</span>
+            <span class="band-amount" data-testid="statement-balance">{{
               account.balance | money: account.currency
             }}</span>
+          </div>
+          <div class="band-side">
+            <code data-testid="statement-iban">{{ account.iban_display }}</code>
             @if (account.status === 'FROZEN') {
               <span class="badge" data-testid="statement-frozen">Frozen</span>
             }
           </div>
-        </header>
+        </section>
       } @else {
         <h1>Statement</h1>
         @if (accountState().kind === 'error') {
@@ -37,8 +41,20 @@
         }
       }
 
+      <button
+        type="button"
+        class="secondary filters-toggle"
+        aria-controls="statement-filters"
+        [attr.aria-expanded]="filtersShown()"
+        (click)="toggleFilters()"
+        data-testid="filters-toggle"
+      >
+        Filters
+      </button>
       <form
-        class="filters"
+        id="statement-filters"
+        class="filters panel"
+        [class.open]="filtersShown()"
         [formGroup]="form"
         (ngSubmit)="applyFilters()"
         novalidate
@@ -99,112 +115,126 @@
         <p class="error" role="alert" data-testid="filter-error">{{ filterError() }}</p>
       }
 
-      @switch (pageState().kind) {
-        @case ('loading') {
-          <p data-testid="statement-loading">Loading transactions…</p>
-        }
-        @case ('error') {
-          <p class="error" role="alert" data-testid="statement-error">
-            We couldn't load the transactions.
-          </p>
-          <button type="button" (click)="retry()" data-testid="statement-retry">Try again</button>
-        }
-        @case ('no-such-page') {
-          <p data-testid="statement-no-such-page">
-            That page doesn't exist.
-            <button
-              type="button"
-              class="link-button"
-              (click)="goToPage(1)"
-              data-testid="first-page"
-            >
-              Go to the first page
-            </button>
-          </p>
-        }
-        @case ('not-found') {
-          <p data-testid="statement-not-found">This account doesn't exist or isn't yours.</p>
-        }
-        @case ('bad-filter') {
-          <p class="error" role="alert" data-testid="statement-bad-filter">{{ badFilter() }}</p>
-        }
-        @case ('ready') {
-          @if (results(); as page) {
-            @if (page.results.length === 0) {
-              <p data-testid="statement-empty">
-                @if (filtered()) {
-                  No transactions match these filters.
-                } @else {
-                  No transactions yet.
-                }
-              </p>
-            } @else {
-              <table class="statement" data-testid="statement-table">
-                <caption class="muted" data-testid="statement-count">
-                  {{
-                    page.count
-                  }}
-                  transactions · Dubai time
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">Description</th>
-                    <th scope="col" class="num">Amount</th>
-                    <th scope="col" class="num">Balance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (tx of page.results; track tx.id) {
-                    <tr
-                      data-test-role="transaction"
-                      [attr.data-testid]="'tx-' + tx.reference"
-                      [class.credit]="tx.direction === 'CREDIT'"
-                    >
-                      <td data-testid="tx-date">
-                        {{ tx.created_at | date: 'd MMM y, HH:mm' : '+0400' }}
-                      </td>
-                      <td>
-                        <span data-testid="tx-description">{{ tx.description }}</span>
-                        <span class="muted small" data-testid="tx-category">{{
-                          categoryLabel[tx.category]
-                        }}</span>
-                      </td>
-                      <td class="num" data-testid="tx-amount">
-                        {{ (tx.direction === 'DEBIT' ? '-' + tx.amount : tx.amount) | money }}
-                      </td>
-                      <td class="num muted" data-testid="tx-balance">
-                        {{ tx.balance_after | money }}
-                      </td>
-                    </tr>
+      <div class="panel statement-panel">
+        @switch (pageState().kind) {
+          @case ('loading') {
+            <p data-testid="statement-loading">Loading transactions…</p>
+          }
+          @case ('error') {
+            <p class="error" role="alert" data-testid="statement-error">
+              We couldn't load the transactions.
+            </p>
+            <button type="button" (click)="retry()" data-testid="statement-retry">Try again</button>
+          }
+          @case ('no-such-page') {
+            <p data-testid="statement-no-such-page">
+              That page doesn't exist.
+              <button
+                type="button"
+                class="link-button"
+                (click)="goToPage(1)"
+                data-testid="first-page"
+              >
+                Go to the first page
+              </button>
+            </p>
+          }
+          @case ('not-found') {
+            <p data-testid="statement-not-found">This account doesn't exist or isn't yours.</p>
+          }
+          @case ('bad-filter') {
+            <p class="error" role="alert" data-testid="statement-bad-filter">{{ badFilter() }}</p>
+          }
+          @case ('ready') {
+            @if (results(); as page) {
+              @if (page.results.length === 0) {
+                <p data-testid="statement-empty">
+                  @if (filtered()) {
+                    No transactions match these filters.
+                  } @else {
+                    No transactions yet.
                   }
-                </tbody>
-              </table>
-              <nav class="pager" aria-label="Statement pages" data-testid="pager">
-                <button
-                  type="button"
-                  class="secondary"
-                  [disabled]="!page.previous"
-                  (click)="goToPage(query().page - 1)"
-                  data-testid="page-prev"
-                >
-                  Previous
-                </button>
-                <span data-testid="page-info">Page {{ query().page }} of {{ totalPages() }}</span>
-                <button
-                  type="button"
-                  class="secondary"
-                  [disabled]="!page.next"
-                  (click)="goToPage(query().page + 1)"
-                  data-testid="page-next"
-                >
-                  Next
-                </button>
-              </nav>
+                </p>
+              } @else {
+                <table class="statement" data-testid="statement-table">
+                  <caption class="muted" data-testid="statement-count">
+                    {{
+                      page.count
+                    }}
+                    transactions · Dubai time
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Description</th>
+                      <th scope="col" class="num">Amount</th>
+                      <th scope="col" class="num">Balance</th>
+                    </tr>
+                  </thead>
+                  <!-- One <tbody> per Dubai day, headed by a rowgroup header for its rows. -->
+                  @for (group of days(); track group.day) {
+                    <tbody>
+                      <tr class="day-row">
+                        <th scope="rowgroup" colspan="4" data-testid="day-heading">
+                          {{ group.first | date: 'EEEE d MMM y' : '+0400' }}
+                        </th>
+                      </tr>
+                      @for (tx of group.rows; track tx.id) {
+                        <tr
+                          data-test-role="transaction"
+                          [attr.data-testid]="'tx-' + tx.reference"
+                          [class.credit]="tx.direction === 'CREDIT'"
+                        >
+                          <!-- The full date stays in the cell for screen readers; only the time shows. -->
+                          <td data-testid="tx-date">
+                            <span class="visually-hidden">{{
+                              tx.created_at | date: 'd MMM y, ' : '+0400'
+                            }}</span
+                            >{{ tx.created_at | date: 'HH:mm' : '+0400' }}
+                          </td>
+                          <td>
+                            <span data-testid="tx-description">{{ tx.description }}</span>
+                            <span class="muted small" data-testid="tx-category">{{
+                              categoryLabel[tx.category]
+                            }}</span>
+                          </td>
+                          <td class="num" data-testid="tx-amount">
+                            {{ (tx.direction === 'DEBIT' ? '-' + tx.amount : tx.amount) | money }}
+                          </td>
+                          <td class="num muted" data-testid="tx-balance">
+                            {{ tx.balance_after | money }}
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  }
+                </table>
+                <nav class="pager" aria-label="Statement pages" data-testid="pager">
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="!page.previous"
+                    (click)="goToPage(query().page - 1)"
+                    data-testid="page-prev"
+                  >
+                    Previous
+                  </button>
+                  <span data-testid="page-info">Page {{ query().page }} of {{ totalPages() }}</span>
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="!page.next"
+                    (click)="goToPage(query().page + 1)"
+                    data-testid="page-next"
+                  >
+                    Next
+                  </button>
+                </nav>
+              }
             }
           }
         }
-      }
+      </div>
     }
   }
 </main>

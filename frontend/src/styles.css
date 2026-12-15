@@ -107,9 +107,6 @@ body {
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
 }
-.card.narrow {
-  max-width: 420px;
-}
 h1 {
   font-size: var(--text-xl);
   line-height: 1.2;
@@ -271,25 +268,6 @@ code {
   color: var(--brand);
   text-decoration: none;
 }
-.statement-head {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
-}
-.statement-head div {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-.statement-head .right {
-  align-items: flex-end;
-}
-.statement-head h1 {
-  margin: 0;
-}
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -390,9 +368,6 @@ button.secondary:hover {
     margin: 1rem;
     padding: 1rem;
   }
-  .statement-head .right {
-    align-items: flex-start;
-  }
   .statement:not(.payments) th:nth-child(4),
   .statement:not(.payments) td:nth-child(4) {
     display: none;
@@ -470,9 +445,6 @@ button.danger:hover {
   max-width: 10rem;
   letter-spacing: 0.3em;
   font-variant-numeric: tabular-nums;
-}
-.add-beneficiary {
-  margin-top: 2rem;
 }
 .destination {
   border: 0;
@@ -630,7 +602,7 @@ label.inline input {
 .panel-head h2 {
   margin: 0;
 }
-.panel a,
+.panel a:not(.button-link),
 .tile-action {
   color: var(--gulf);
   font-weight: 600;
@@ -877,4 +849,159 @@ button.full {
 .prefixed input {
   padding-left: 3.75rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* --- U4: Statement. Balance band, a one-row filter toolbar (a button on phones), day groups. --- */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.statement-band {
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.band-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  color: rgb(255 255 255 / 0.82);
+}
+.band-side code {
+  color: inherit; /* the global muted code colour is too dark on the band */
+  font-size: var(--text-sm);
+}
+.filters-toggle {
+  margin: 0 0 var(--space-4);
+}
+.filters.panel {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4);
+}
+@media (min-width: 768px) {
+  .filters-toggle {
+    display: none;
+  }
+  .filters .field {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .filters .grow {
+    flex: 1 1 12rem;
+  }
+}
+/* One row only where the dates still fit (with the sidebar, 1024px is too tight). */
+@media (min-width: 1200px) {
+  .filters.panel {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 767px) {
+  .filters.panel:not(.open) {
+    display: none;
+  }
+  .filters .field {
+    flex: 1 1 100%;
+  }
+}
+.statement thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+.statement .day-row th {
+  padding-top: var(--space-4);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  background: var(--mist);
+}
+/* Payment references are long unbroken words: let them wrap so the table fits a phone. */
+.statement [data-testid='tx-description'] {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .statement-panel {
+    padding: var(--space-3);
+  }
+}
+
+/* --- U4: Beneficiaries. The add panel opens at the top; the list sits in a panel; Remove is quiet. --- */
+.add-beneficiary h2 {
+  margin-top: 0;
+}
+.add-beneficiary form {
+  max-width: 32rem;
+}
+.accounts.panel {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.accounts.panel .account:last-of-type {
+  border-bottom: 0;
+}
+.link-button.quiet {
+  min-height: var(--control-height);
+  color: var(--muted);
+  text-decoration: none;
+}
+.link-button.quiet:hover {
+  color: var(--error);
+  text-decoration: underline;
+}
+
+/* --- U4: Log in. A Gulf panel with the name and one line; the form on the right (stacked on phones). --- */
+.login-split {
+  display: grid;
+  min-height: calc(100vh - 64px); /* below the signed-out top bar */
+}
+.login-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5);
+  background: var(--gulf);
+  color: #fff;
+}
+.login-intro p {
+  margin: 0;
+}
+.login-name {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.login-tagline {
+  max-width: 28rem;
+  color: rgb(255 255 255 / 0.88);
+}
+.login-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6) var(--space-5);
+}
+.login-form-wrap {
+  width: 100%;
+  max-width: 400px;
+}
+@media (min-width: 900px) {
+  .login-split {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+  .login-intro {
+    padding: var(--space-7);
+  }
 }

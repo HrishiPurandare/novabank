@@ -45,6 +45,22 @@ describe('Login page', () => {
 
   afterEach(() => http.verify());
 
+  it('is a split screen: a Gulf panel with the name and one line, then the form and demo hint', async () => {
+    const root: HTMLElement = fixture.nativeElement;
+    const intro = el('login-intro')!;
+    expect(intro.textContent).toContain('NovaBank');
+    expect(el('login-tagline')!.textContent!.trim()).toBe(
+      'A demo UAE bank: accounts, statements and instant payments.',
+    );
+    expect(intro.querySelector('h1, h2')).toBeNull(); // one heading on the page
+    expect(root.querySelector('h1')!.textContent!.trim()).toBe('Log in to NovaBank');
+    // The panel comes first, then the form with the hint.
+    expect(
+      intro.compareDocumentPosition(el('login-form')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(el('login-hint')!.textContent).toContain('priya@example.com');
+  });
+
   it('shows field errors and sends nothing when the form is empty', async () => {
     await submit();
     expect(el('login-email-error')?.textContent).toContain('Enter your email.');

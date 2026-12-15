@@ -1,8 +1,72 @@
-<main class="card">
-  <h1>Beneficiaries</h1>
+<main class="page">
+  <header class="page-header">
+    <h1>Beneficiaries</h1>
+    <button
+      type="button"
+      [class.secondary]="addShown()"
+      aria-controls="add-panel"
+      [attr.aria-expanded]="addShown()"
+      (click)="toggleAdd()"
+      data-testid="add-toggle"
+    >
+      Add beneficiary
+    </button>
+  </header>
 
   @if (notice()) {
     <p class="notice" role="status" data-testid="beneficiary-notice">{{ notice() }}</p>
+  }
+
+  @if (addShown()) {
+    <!-- No aria-labelledby: a labelled <section> crashes Firefox under axe (P-02), as in U3. -->
+    <section id="add-panel" class="panel add-beneficiary" data-testid="add-panel">
+      <h2 id="add-title">Add a beneficiary</h2>
+      <p class="hint">
+        For your security we email you a code to confirm every new beneficiary. For the first 24
+        hours after confirming, you can send them up to AED 10,000.
+      </p>
+      <form [formGroup]="addForm" (ngSubmit)="add()" novalidate data-testid="add-form">
+        <label for="b-name">Full name</label>
+        <input id="b-name" formControlName="name" maxlength="140" data-testid="add-name" />
+        @if (addForm.controls.name.touched && addForm.controls.name.invalid) {
+          <p class="field-error" data-testid="add-name-error">Enter the beneficiary's name.</p>
+        }
+
+        <label for="b-iban">IBAN</label>
+        <input
+          id="b-iban"
+          formControlName="iban"
+          placeholder="AE07 0331 2345 6789 0123 456"
+          autocomplete="off"
+          spellcheck="false"
+          data-testid="add-iban"
+        />
+        @if (addForm.controls.iban.touched && addForm.controls.iban.value === '') {
+          <p class="field-error" data-testid="add-iban-error">Enter the IBAN.</p>
+        } @else if (ibanInvalid) {
+          <p class="field-error" data-testid="add-iban-error">
+            A UAE IBAN is AE followed by 21 digits.
+          </p>
+        }
+
+        <label for="b-nickname">Nickname (optional)</label>
+        <input
+          id="b-nickname"
+          formControlName="nickname"
+          maxlength="40"
+          data-testid="add-nickname"
+        />
+
+        @if (addError(); as problem) {
+          <p class="error" role="alert" data-testid="add-error">
+            {{ problem.fields['iban'] || problem.fields['name'] || problem.message }}
+          </p>
+        }
+        <button type="submit" [disabled]="adding()" data-testid="add-submit">
+          {{ adding() ? 'Adding…' : 'Add beneficiary' }}
+        </button>
+      </form>
+    </section>
   }
 
   @switch (state()) {
@@ -17,9 +81,9 @@
     }
     @case ('ready') {
       @if (beneficiaries().length === 0) {
-        <p data-testid="beneficiaries-empty">No beneficiaries yet. Add one below.</p>
+        <p data-testid="beneficiaries-empty">No beneficiaries yet. Add one above.</p>
       } @else {
-        <ul class="accounts" data-testid="beneficiaries-list">
+        <ul class="accounts panel" data-testid="beneficiaries-list">
           @for (b of beneficiaries(); track b.id) {
             <li
               class="account"
@@ -88,7 +152,7 @@
                   } @else {
                     <button
                       type="button"
-                      class="secondary"
+                      class="link-button quiet"
                       (click)="askDelete(b.id)"
                       data-testid="beneficiary-delete"
                     >
@@ -142,48 +206,4 @@
       }
     }
   }
-
-  <section class="add-beneficiary">
-    <h2>Add a beneficiary</h2>
-    <p class="hint">
-      For your security we email you a code to confirm every new beneficiary. For the first 24 hours
-      after confirming, you can send them up to AED 10,000.
-    </p>
-    <form [formGroup]="addForm" (ngSubmit)="add()" novalidate data-testid="add-form">
-      <label for="b-name">Full name</label>
-      <input id="b-name" formControlName="name" maxlength="140" data-testid="add-name" />
-      @if (addForm.controls.name.touched && addForm.controls.name.invalid) {
-        <p class="field-error" data-testid="add-name-error">Enter the beneficiary's name.</p>
-      }
-
-      <label for="b-iban">IBAN</label>
-      <input
-        id="b-iban"
-        formControlName="iban"
-        placeholder="AE07 0331 2345 6789 0123 456"
-        autocomplete="off"
-        spellcheck="false"
-        data-testid="add-iban"
-      />
-      @if (addForm.controls.iban.touched && addForm.controls.iban.value === '') {
-        <p class="field-error" data-testid="add-iban-error">Enter the IBAN.</p>
-      } @else if (ibanInvalid) {
-        <p class="field-error" data-testid="add-iban-error">
-          A UAE IBAN is AE followed by 21 digits.
-        </p>
-      }
-
-      <label for="b-nickname">Nickname (optional)</label>
-      <input id="b-nickname" formControlName="nickname" maxlength="40" data-testid="add-nickname" />
-
-      @if (addError(); as problem) {
-        <p class="error" role="alert" data-testid="add-error">
-          {{ problem.fields['iban'] || problem.fields['name'] || problem.message }}
-        </p>
-      }
-      <button type="submit" [disabled]="adding()" data-testid="add-submit">
-        {{ adding() ? 'Adding…' : 'Add beneficiary' }}
-      </button>
-    </form>
-  </section>
 </main>

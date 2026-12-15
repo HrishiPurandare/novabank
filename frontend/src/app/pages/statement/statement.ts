@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, formatDate } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
@@ -111,6 +111,13 @@ export class Statement {
     () => Object.keys(toParams({ ...this.query(), page: 1 })).length > 0,
   );
 
+  /** Phones only (CSS): the filters sit behind a button. They start open when a filter is set. */
+  private readonly filtersOpen = signal<boolean | null>(null);
+  readonly filtersShown = computed(() => this.filtersOpen() ?? this.filtered());
+  toggleFilters(): void {
+    this.filtersOpen.set(!this.filtersShown());
+  }
+
   private readonly attempt = signal(0); // bumped by "Try again" to refetch the same page
 
   readonly accountState = signal<AccountState>({ kind: 'loading' });
@@ -125,6 +132,16 @@ export class Statement {
   readonly results = computed(() => {
     const state = this.pageState();
     return state.kind === 'ready' ? state.page : null;
+  });
+  /** The page's rows grouped by their Dubai day, in the order the API sent them (newest first). */
+  readonly days = computed(() => {
+    const groups: { day: string; first: string; rows: Transaction[] }[] = [];
+    for (const tx of this.results()?.results ?? []) {
+      const day = formatDate(tx.created_at, 'yyyy-MM-dd', 'en-US', '+0400');
+      if (groups.at(-1)?.day !== day) groups.push({ day, first: tx.created_at, rows: [] });
+      groups.at(-1)!.rows.push(tx);
+    }
+    return groups;
   });
   readonly badFilter = computed(() => {
     const state = this.pageState();

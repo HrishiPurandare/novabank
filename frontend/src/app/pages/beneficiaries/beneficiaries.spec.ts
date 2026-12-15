@@ -131,7 +131,36 @@ describe('Beneficiaries page', () => {
       'We emailed you a 6-digit code to confirm Snehal Joshi.',
     );
     expect(el('otp-panel')).not.toBeNull();
-    expect(el<HTMLInputElement>('add-name')!.value).toBe(''); // form cleared for the next one
+    // The panel closes so the code step stands out; opened again, the form is empty.
+    expect(el('add-form')).toBeNull();
+    expect(document.activeElement).toBe(el('otp-input')); // focus goes to the code, not the page top
+    await click('add-toggle');
+    expect(el<HTMLInputElement>('add-name')!.value).toBe('');
+  });
+
+  it('with beneficiaries, the add panel opens from the header, at the top, into the name field', async () => {
+    await open([beneficiary({})]);
+    const toggle = el('add-toggle')!;
+    expect(toggle.textContent!.trim()).toBe('Add beneficiary');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(el('add-form')).toBeNull();
+    await click('add-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-controls')).toBe(el('add-panel')!.id);
+    const panel = el('add-panel')!;
+    // Above the list, so it opens where the button is.
+    expect(
+      panel.compareDocumentPosition(el('beneficiaries-list')!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(el('add-name'));
+    await click('add-toggle');
+    expect(el('add-panel')).toBeNull();
+  });
+
+  it('with no beneficiaries yet, the add panel is already open', async () => {
+    await open([]);
+    expect(el('add-form')).not.toBeNull();
+    expect(el('add-toggle')!.getAttribute('aria-expanded')).toBe('true');
   });
 
   it("shows the API's reason when adding fails", async () => {
