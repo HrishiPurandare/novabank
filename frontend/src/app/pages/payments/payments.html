@@ -1,5 +1,23 @@
 <main class="card wide">
   <h1>Payments</h1>
+  <nav class="filters-bar" aria-label="Show payments">
+    <a
+      routerLink="."
+      [queryParams]="query(null)"
+      [attr.aria-current]="currentStatus() === null ? 'true' : null"
+      data-testid="filter-all"
+      >All</a
+    >
+    @for (status of filters; track status) {
+      <a
+        routerLink="."
+        [queryParams]="query(status)"
+        [attr.aria-current]="currentStatus() === status ? 'true' : null"
+        [attr.data-testid]="'filter-' + status"
+        >{{ statusLabel[status] }}</a
+      >
+    }
+  </nav>
 
   @switch (state().kind) {
     @case ('loading') {
@@ -20,7 +38,13 @@
     @case ('ready') {
       @if (results(); as page) {
         @if (page.results.length === 0) {
-          <p data-testid="payments-empty">You haven't sent any payments yet.</p>
+          <p data-testid="payments-empty">
+            {{
+              currentStatus()
+                ? 'No payments with this status.'
+                : "You haven't sent any payments yet."
+            }}
+          </p>
         } @else {
           <table class="statement payments" role="table" data-testid="payments-table">
             <caption class="muted" data-testid="payments-count">

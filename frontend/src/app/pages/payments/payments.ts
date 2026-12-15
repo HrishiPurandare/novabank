@@ -2,19 +2,26 @@ import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, map, of, switchMap } from 'rxjs';
 
-import { Account, PAGE_SIZE, Page, Transfer } from '../../core/models';
-import { LATE_TEXT, STATUS_LABELS, refundText, rejectionText } from '../../core/payment-status';
+import { Account, PAGE_SIZE, Page, Transfer, TransferStatus } from '../../core/models';
+import {
+  LATE_TEXT,
+  STATUS_CLASS,
+  STATUS_LABELS,
+  refundText,
+  rejectionText,
+} from '../../core/payment-status';
 import { MoneyPipe } from '../../shared/money.pipe';
 
-/** The status pill reuses the beneficiary colours: green done, amber waiting, red refused. */
-const STATUS_CLASS: Record<Transfer['status'], string> = {
-  COMPLETED: 'status status-active',
-  PENDING: 'status status-pending',
-  REJECTED: 'status status-locked',
-};
+/** The filter buttons, in this order. Their words are the status labels the list itself uses. */
+export const FILTERS: readonly TransferStatus[] = ['PENDING', 'COMPLETED', 'REJECTED'];
+
+/** The status from the URL, which is user input: anything but a known status means "All". */
+export function parseStatus(raw: string | undefined): TransferStatus | null {
+  return FILTERS.find((status) => status === raw) ?? null;
+}
 
 /** The page number from the URL, which is user input: anything but a whole number above 0 is page 1. */
 export function parsePage(raw: string | undefined): number {
@@ -31,7 +38,7 @@ type State =
 /** Every payment the customer made, newest first, with where it stands (US-2.4). */
 @Component({
   selector: 'lb-payments',
-  imports: [DatePipe, MoneyPipe],
+  imports: [DatePipe, MoneyPipe, RouterLink],
   templateUrl: './payments.html',
 })
 export class Payments {
@@ -40,8 +47,11 @@ export class Payments {
 
   /** Query parameter, bound by the router (withComponentInputBinding). */
   readonly page = input<string>();
+  readonly status = input<string>();
 
   readonly current = computed(() => parsePage(this.page()));
+  readonly currentStatus = computed(() => parseStatus(this.status()));
+  readonly filters = FILTERS;
   readonly statusLabel = STATUS_LABELS;
   readonly statusClass = STATUS_CLASS;
 
@@ -74,12 +84,18 @@ export class Payments {
       });
 
     // switchMap: a slow answer for an old page can never replace the page the customer is on.
-    const request = computed(() => ({ page: this.current(), attempt: this.attempt() }));
+    const request = computed(() => ({
+      page: this.current(),
+      status: this.currentStatus(),
+      attempt: this.attempt(),
+    }));
     toObservable(request)
       .pipe(
-        switchMap(({ page }) => {
+        switchMap(({ page, status }) => {
           this.state.set({ kind: 'loading' });
-          const params = page > 1 ? new HttpParams().set('page', page) : undefined;
+          let params = new HttpParams();
+          if (status) params = params.set('status', status);
+          if (page > 1) params = params.set('page', page);
           return this.http.get<Page<Transfer>>('/api/transfers/', { params }).pipe(
             map((result): State => ({ kind: 'ready', page: result })),
             catchError((err: unknown) =>
@@ -111,7 +127,12 @@ export class Payments {
   }
 
   goToPage(page: number): void {
-    void this.router.navigate([], { queryParams: page > 1 ? { page } : {} });
+    void this.router.navigate([], { queryParams: this.query(this.currentStatus(), page) });
+  }
+
+  /** Query parameters for a filter and page; a new filter starts again from page 1. */
+  query(status: TransferStatus | null, page = 1): Record<string, string | number> {
+    return { ...(status ? { status } : {}), ...(page > 1 ? { page } : {}) };
   }
 
   retry(): void {

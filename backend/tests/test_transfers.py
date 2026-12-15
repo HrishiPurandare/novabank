@@ -385,6 +385,22 @@ def test_transfers_list_and_detail_are_owner_only(auth_api, current, savings, om
     assert auth_api.get(f"{URL}{mine['id'] + 999}/").status_code == 404
 
 
+def test_payments_can_be_filtered_by_status(auth_api, current, savings):
+    from payments.models import Transfer
+
+    done = send(auth_api, from_account=current.id, to_account=savings.id, amount="1.00").json()
+    waiting = send(auth_api, from_account=current.id, to_account=savings.id, amount="2.00").json()
+    Transfer.objects.filter(pk=waiting["id"]).update(status="PENDING")
+    ids = lambda query: [t["id"] for t in auth_api.get(f"{URL}{query}").json()["results"]]  # noqa: E731
+    assert ids("?status=COMPLETED") == [done["id"]]
+    assert ids("?status=PENDING") == [waiting["id"]]
+    assert ids("?status=REJECTED") == []
+    assert ids("") == [waiting["id"], done["id"]]
+    refused = auth_api.get(f"{URL}?status=completed")
+    assert refused.status_code == 400
+    assert refused.json() == {"status": ["Choose PENDING, COMPLETED or REJECTED."]}
+
+
 def test_another_customers_payment_is_404_like_a_missing_one(auth_api, current, omar, make_account):
     from payments.services import create_transfer
 

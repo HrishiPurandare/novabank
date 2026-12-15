@@ -6,8 +6,9 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -76,14 +77,30 @@ IDEMPOTENCY_HEADER = OpenApiParameter(
 )
 
 
+@extend_schema_view(
+    get=extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "status", enum=[s.value for s in Transfer.Status], required=False,
+                description="Only payments with this status.",
+            )
+        ]
+    )
+)  # fmt: skip
 class TransferList(generics.ListAPIView):
-    """Your transfers, newest first. POST sends money."""
+    """Your transfers, newest first, optionally one status only. POST sends money."""
 
     serializer_class = TransferSerializer
     queryset = Transfer.objects.none()
 
     def get_queryset(self):
-        return Transfer.objects.filter(owner=self.request.user)
+        transfers = Transfer.objects.filter(owner=self.request.user)
+        wanted = self.request.query_params.get("status")
+        if wanted is None:
+            return transfers
+        if wanted not in Transfer.Status.values:  # query parameters are user input: exact values only
+            raise ValidationError({"status": ["Choose PENDING, COMPLETED or REJECTED."]})
+        return transfers.filter(status=wanted)
 
     @extend_schema(
         request=TransferRequestSerializer,

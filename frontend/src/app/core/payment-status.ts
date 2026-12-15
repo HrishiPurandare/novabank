@@ -8,6 +8,13 @@ export const STATUS_LABELS: Record<TransferStatus, string> = {
   REJECTED: 'Not accepted, refunded',
 };
 
+/** The status pill reuses the beneficiary colours: green done, amber waiting, red refused. */
+export const STATUS_CLASS: Record<TransferStatus, string> = {
+  COMPLETED: 'status status-active',
+  PENDING: 'status status-pending',
+  REJECTED: 'status status-locked',
+};
+
 /**
  * Why the other bank said no. A compliance rejection arrives as `not_accepted`, the same as an unstated or
  * unknown reason, so nothing here can hint at screening.

@@ -1,60 +1,112 @@
-<main class="card">
-  <h1>Your accounts</h1>
+<main class="page">
+  <header class="page-header">
+    <h1>Your accounts</h1>
+    <a routerLink="/transfer" class="button-link" data-testid="accounts-send">Send money</a>
+  </header>
 
   @switch (state()) {
     @case ('loading') {
       <p data-testid="accounts-loading">Loading your accounts…</p>
     }
     @case ('error') {
-      <p class="error" role="alert" data-testid="accounts-error">We couldn't load your accounts.</p>
-      <button type="button" (click)="load()" data-testid="accounts-retry">Try again</button>
+      <div class="panel">
+        <p class="error" role="alert" data-testid="accounts-error">
+          We couldn't load your accounts.
+        </p>
+        <button type="button" (click)="load()" data-testid="accounts-retry">Try again</button>
+      </div>
     }
     @case ('ready') {
       @if (accounts().length === 0) {
-        <p data-testid="accounts-empty">You don't have any accounts yet.</p>
+        <p class="panel" data-testid="accounts-empty">You don't have any accounts yet.</p>
       } @else {
-        <section class="totals" data-testid="totals">
+        <section class="band" data-testid="totals" aria-label="Total balance">
           @for (total of totals(); track total.currency) {
             <div class="total" [attr.data-testid]="'total-' + total.currency">
-              <span class="muted"
+              <span class="band-label muted"
                 >Total balance ({{ total.accounts }}
                 {{ total.accounts === 1 ? 'account' : 'accounts' }})</span
               >
-              <span class="balance big" data-testid="total-amount">{{
+              <span class="band-amount" data-testid="total-amount">{{
                 total.amount | money: total.currency
               }}</span>
             </div>
           }
         </section>
-        <ul class="accounts" data-testid="accounts-list">
+        <ul class="tiles" data-testid="accounts-list">
           @for (account of accounts(); track account.id) {
             <li
-              class="account"
+              class="tile"
               [class.frozen]="account.status === 'FROZEN'"
               [attr.data-testid]="'account-' + account.id"
               data-test-role="account"
             >
-              <div>
-                <a
-                  [routerLink]="['/accounts', account.id]"
-                  class="account-link"
-                  data-testid="account-name"
-                  >{{ account.nickname || account.type_label }}</a
-                >
-                <span class="muted" data-testid="account-type">{{ account.type_label }}</span>
-                <code data-testid="account-iban">{{ account.iban_display }}</code>
-              </div>
-              <div class="right">
-                <span class="balance" data-testid="account-balance">{{
-                  account.balance | money: account.currency
-                }}</span>
+              <div class="tile-head">
+                <div>
+                  <a
+                    [routerLink]="['/accounts', account.id]"
+                    class="account-link"
+                    data-testid="account-name"
+                    >{{ account.nickname || account.type_label }}</a
+                  >
+                  <span class="muted" data-testid="account-type">{{ account.type_label }}</span>
+                </div>
                 @if (account.status === 'FROZEN') {
-                  <span class="badge" data-testid="account-frozen">Frozen</span>
+                  <span class="status status-locked" data-testid="account-frozen">Frozen</span>
                 }
               </div>
+              <span class="balance" data-testid="account-balance">{{
+                account.balance | money: account.currency
+              }}</span>
+              <code data-testid="account-iban">{{ account.iban_display }}</code>
+              @if (account.status === 'ACTIVE') {
+                <a
+                  routerLink="/transfer"
+                  [queryParams]="{ from: account.id }"
+                  class="tile-action"
+                  data-testid="account-send"
+                  >Send from this account</a
+                >
+              }
             </li>
           }
         </ul>
+
+        <section class="panel" aria-labelledby="recent-title" data-testid="recent-payments">
+          <div class="panel-head">
+            <h2 id="recent-title">Recent payments</h2>
+            <a routerLink="/payments" data-testid="recent-all">All payments</a>
+          </div>
+          @if (recentFailed()) {
+            <p class="muted" data-testid="recent-error">We couldn't load your recent payments.</p>
+          } @else if (recent(); as payments) {
+            @if (payments.length === 0) {
+              <p class="muted" data-testid="recent-empty">
+                No payments yet.
+                <a routerLink="/transfer" data-testid="recent-send">Send money</a>
+              </p>
+            } @else {
+              <ul class="recent">
+                @for (p of payments; track p.id) {
+                  <li data-testid="recent-payment">
+                    <span class="recent-who">
+                      <span>{{ p.creditor_name }}</span>
+                      <span class="muted small">{{
+                        p.created_at | date: 'd MMM y, HH:mm' : '+0400'
+                      }}</span>
+                    </span>
+                    <span class="recent-end">
+                      <span class="num">{{ p.amount | money: p.currency }}</span>
+                      <span [class]="statusClass[p.status]">{{ statusLabel[p.status] }}</span>
+                    </span>
+                  </li>
+                }
+              </ul>
+            }
+          } @else {
+            <p class="muted">Loading…</p>
+          }
+        </section>
       }
     }
   }

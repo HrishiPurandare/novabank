@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { Account } from '../../core/models';
+import { Account, Transfer } from '../../core/models';
 import { Accounts, totalsByCurrency } from './accounts';
 
 const account = (overrides: Partial<Account>): Account => ({
@@ -36,7 +36,10 @@ describe('Accounts page', () => {
     await fixture.whenStable();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.match('/api/transfers/'); // the recent-payments panel's own call; its tests answer it
+    http.verify();
+  });
 
   async function respond(results: Account[]) {
     http
@@ -114,6 +117,102 @@ describe('Accounts page', () => {
   });
 });
 
+describe('Accounts page: recent payments and quick actions', () => {
+  let fixture: ComponentFixture<Accounts>;
+  let http: HttpTestingController;
+  const root = () => fixture.nativeElement as HTMLElement;
+  const all = (testId: string) => [...root().querySelectorAll(`[data-testid="${testId}"]`)];
+  const text = (testId: string) =>
+    root().querySelector(`[data-testid="${testId}"]`)?.textContent?.trim().replace(/\s+/g, ' ');
+
+  const payment = (id: number, overrides: Partial<Transfer> = {}): Transfer =>
+    ({
+      id,
+      reference: `TRF2612120000${id}`,
+      kind: 'LOCAL',
+      status: 'COMPLETED',
+      from_account: 1,
+      beneficiary: 4,
+      creditor_name: `Payee ${id}`,
+      amount: '100.00',
+      currency: 'AED',
+      created_at: '2026-12-12T08:00:00Z',
+      ...overrides,
+    }) as Transfer;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      imports: [Accounts],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(Accounts);
+    await fixture.whenStable();
+    http.expectOne('/api/accounts/').flush({
+      count: 2,
+      next: null,
+      previous: null,
+      results: [account({}), account({ id: 2, status: 'FROZEN', nickname: 'Old' })],
+    });
+    await fixture.whenStable();
+  });
+
+  afterEach(() => http.verify());
+
+  async function payments(results: Transfer[] | null) {
+    const req = http.expectOne('/api/transfers/');
+    if (results === null) req.flush(null, { status: 500, statusText: 'x' });
+    else req.flush({ count: results.length, next: null, previous: null, results });
+    await fixture.whenStable();
+  }
+
+  it('shows the 5 newest payments with their status, and a link to all of them', async () => {
+    await payments([1, 2, 3, 4, 5, 6].map((id) => payment(id)).concat());
+    expect(all('recent-payment')).toHaveLength(5);
+    expect(text('recent-payment')).toContain('Payee 1');
+    expect(text('recent-payment')).toContain('AED 100.00');
+    expect(text('recent-payment')).toContain('Completed');
+    expect(root().querySelector('[data-testid="recent-all"]')!.getAttribute('href')).toBe(
+      '/payments',
+    );
+  });
+
+  it('labels a refused payment in the words of the Payments page', async () => {
+    await payments([payment(1, { status: 'REJECTED' }), payment(2, { status: 'PENDING' })]);
+    const [refused, waiting] = all('recent-payment');
+    expect(refused.textContent).toContain('Not accepted, refunded');
+    expect(waiting.textContent).toContain('On its way');
+  });
+
+  it('offers to send money when there are no payments yet', async () => {
+    await payments([]);
+    expect(text('recent-empty')).toContain('No payments yet.');
+    expect(root().querySelector('[data-testid="recent-send"]')!.getAttribute('href')).toBe(
+      '/transfer',
+    );
+  });
+
+  it('keeps the accounts when recent payments cannot be loaded', async () => {
+    await payments(null);
+    expect(text('recent-error')).toBe("We couldn't load your recent payments.");
+    expect(all('account-balance')).toHaveLength(2);
+  });
+
+  it('shows the year with each recent payment', async () => {
+    await payments([payment(1, { created_at: '2025-12-31T08:00:00Z' })]);
+    expect(text('recent-payment')).toContain('31 Dec 2025, 12:00');
+  });
+  it('offers "Send from this account" on active accounts only', async () => {
+    await payments([]);
+    const send = root().querySelector('[data-testid="account-1"] [data-testid="account-send"]')!;
+    expect(send.textContent!.trim()).toBe('Send from this account');
+    expect(send.getAttribute('href')).toBe('/transfer?from=1');
+    expect(
+      root().querySelector('[data-testid="account-2"] [data-testid="account-send"]'),
+    ).toBeNull();
+  });
+});
+
 describe('totalsByCurrency', () => {
   it('never adds different currencies together', () => {
     const aed = account({ balance: '100.00' });
@@ -123,5 +222,50 @@ describe('totalsByCurrency', () => {
       { currency: 'USD', amount: '50.00', accounts: 1 },
     ]);
     expect(totalsByCurrency([])).toEqual([]);
+  });
+});
+
+describe('Accounts page: Try again after both requests fail', () => {
+  it('loads the recent payments again too', async () => {
+    TestBed.configureTestingModule({
+      imports: [Accounts],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(Accounts);
+    const root = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    http.expectOne('/api/accounts/').flush(null, { status: 500, statusText: 'x' });
+    http.expectOne('/api/transfers/').flush(null, { status: 500, statusText: 'x' });
+    await fixture.whenStable();
+
+    (root.querySelector('[data-testid="accounts-retry"]') as HTMLElement).click();
+    http
+      .expectOne('/api/accounts/')
+      .flush({ count: 1, next: null, previous: null, results: [account({})] });
+    http.expectOne('/api/transfers/').flush({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        {
+          id: 1,
+          reference: 'TRF261212000001',
+          kind: 'LOCAL',
+          status: 'COMPLETED',
+          from_account: 1,
+          beneficiary: 4,
+          creditor_name: 'Payee 1',
+          amount: '100.00',
+          currency: 'AED',
+          created_at: '2026-12-12T08:00:00Z',
+        },
+      ],
+    });
+    await fixture.whenStable();
+
+    expect(root.querySelector('[data-testid="recent-error"]')).toBeNull();
+    expect(root.querySelectorAll('[data-testid="recent-payment"]')).toHaveLength(1);
+    http.verify();
   });
 });

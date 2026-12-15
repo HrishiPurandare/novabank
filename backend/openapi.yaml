@@ -524,7 +524,8 @@ paths:
   /api/transfers/:
     get:
       operationId: transfers_list
-      description: Your transfers, newest first. POST sends money.
+      description: Your transfers, newest first, optionally one status only. POST
+        sends money.
       parameters:
       - name: page
         required: false
@@ -532,6 +533,15 @@ paths:
         description: A page number within the paginated result set.
         schema:
           type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - COMPLETED
+          - PENDING
+          - REJECTED
+        description: Only payments with this status.
       tags:
       - transfers
       security:
@@ -545,7 +555,8 @@ paths:
           description: ''
     post:
       operationId: transfers_create
-      description: Your transfers, newest first. POST sends money.
+      description: Your transfers, newest first, optionally one status only. POST
+        sends money.
       parameters:
       - in: header
         name: Idempotency-Key

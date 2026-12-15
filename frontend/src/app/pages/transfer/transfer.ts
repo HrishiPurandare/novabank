@@ -34,6 +34,8 @@ export class Transfer implements OnInit {
 
   /** ?beneficiary=12 from the "Send money" link on the beneficiaries page. */
   readonly beneficiary = input<string>();
+  /** Query parameter from "Send from this account" on Accounts. Only an active account of yours is used. */
+  readonly from = input<string>();
 
   readonly step = signal<Step>('loading');
   readonly accounts = signal<Account[]>([]);
@@ -228,7 +230,8 @@ export class Transfer implements OnInit {
   }
 
   private prefill(): void {
-    const first = this.activeAccounts()[0];
+    const chosen = Number(this.from());
+    const first = this.activeAccounts().find((a) => a.id === chosen) ?? this.activeAccounts()[0];
     const wanted = Number(this.beneficiary());
     const preselected = this.activeBeneficiaries().find((b) => b.id === wanted);
     this.form.patchValue({

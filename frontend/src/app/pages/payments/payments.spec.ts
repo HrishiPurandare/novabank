@@ -253,6 +253,47 @@ describe('Payments page', () => {
     await flush(paymentsRequest(), page([payment()], { count: 45 }));
   });
 
+  it('filters by status, with the filter in the URL, starting again from page 1', async () => {
+    await openWith(page([payment()], { count: 45 }), '/payments?page=2');
+    expect(el('filter-all')!.getAttribute('aria-current')).toBe('true');
+    el('filter-PENDING')!.click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/payments?status=PENDING');
+    const req = paymentsRequest();
+    expect(req.request.params.get('status')).toBe('PENDING');
+    expect(req.request.params.get('page')).toBeNull();
+    await flush(req, page([payment()]));
+    expect(el('filter-PENDING')!.getAttribute('aria-current')).toBe('true');
+    expect(el('filter-all')!.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('keeps the filter while paging', async () => {
+    await openWith(
+      page([payment()], { count: 45, next: '/api/transfers/?page=2&status=COMPLETED' }),
+      '/payments?status=COMPLETED',
+    );
+    el('page-next')!.click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/payments?status=COMPLETED&page=2');
+    const req = paymentsRequest();
+    expect(req.request.params.get('status')).toBe('COMPLETED');
+    await flush(req, page([payment()], { count: 45 }));
+  });
+
+  it('treats an unknown status in the URL as "All"', async () => {
+    await open('/payments?status=toString');
+    await flush(http.expectOne('/api/accounts/'), ACCOUNTS);
+    const req = paymentsRequest();
+    expect(req.request.params.has('status')).toBe(false);
+    await flush(req, page([payment()]));
+    expect(el('filter-all')!.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('says when no payment has the chosen status', async () => {
+    await openWith(page([]), '/payments?status=REJECTED');
+    expect(text('payments-empty')).toBe('No payments with this status.');
+  });
+
   it('a slow answer for the page I left can never replace the page I am on', async () => {
     await open();
     await flush(http.expectOne('/api/accounts/'), ACCOUNTS);

@@ -105,9 +105,10 @@ describe('Transfer page', () => {
     await stable();
   }
 
-  async function open(beneficiaryParam?: string) {
+  async function open(beneficiaryParam?: string, fromParam?: string) {
     fixture = TestBed.createComponent(Transfer);
     if (beneficiaryParam) fixture.componentRef.setInput('beneficiary', beneficiaryParam);
+    if (fromParam) fixture.componentRef.setInput('from', fromParam);
     await stable();
     http
       .expectOne('/api/accounts/')
@@ -221,6 +222,18 @@ describe('Transfer page', () => {
   it('preselects the beneficiary from the "Send money" link', async () => {
     await open('10');
     expect(el<HTMLInputElement>('dest-beneficiary')!.checked).toBe(true);
+  });
+
+  it('preselects the account from the "Send from this account" link', async () => {
+    await open(undefined, '2');
+    const from = el<HTMLSelectElement>('transfer-from')!;
+    expect(from.options[from.selectedIndex].text).toContain('Rainy day');
+  });
+
+  it('ignores a frozen or unknown account in the link', async () => {
+    await open(undefined, '3');
+    const from = el<HTMLSelectElement>('transfer-from')!;
+    expect(from.selectedIndex).toBe(0); // the first active account, not the frozen one
   });
 
   it('shows "enter an amount" when Review is clicked with no amount', async () => {
