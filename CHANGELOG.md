@@ -6,7 +6,11 @@ All notable changes to NovaBank. Dates are when the work was done.
 
 ### Added
 - **UI refresh, part 2 (U2): Accounts and Payments.** Accounts has a total-balance band, a tile per account with "Send from this account" (active accounts only; it opens Send money with that account picked), and a Recent payments panel with the 5 newest, loaded on its own so a failure there never hides the accounts, and reloaded by "Try again". Payments has filters for All, On its way, Completed and Not accepted, refunded; the filter stays in the URL and while paging, and an unknown value shows All.
+- **UI refresh, part 3 (U3): Send money.** The form and a live summary (From, To, Amount, Fee, Total) sit side by side from 1200px, with Review under the summary; the review step uses the same summary. "To" is drawn as a segmented control over its two real radios, which now share a name, so they are one Tab stop and arrow keys switch them (before, each radio was its own Tab stop). The amount shows "AED" inside the field.
 - `GET /api/transfers/?status=PENDING|COMPLETED|REJECTED` filters the customer's own payments; any other value is a 400.
+
+### Fixed
+- Send money: choosing the "To" account as "From" left "To" blank on screen but still set, so the review showed a payment to the same account. "To" now moves to another account.
 
 ### Changed
 - **UI refresh, part 1 (U1): design tokens and the app frame.** One set of colour, type, spacing and radius tokens in `styles.css` (Gulf, Ink, Slate, Line, Mist, and In / Wait / Stop used only for meaning). Controls are 44 px tall with a 2 px focus ring; input borders are 3:1 against white; status pills use the tokens. A sidebar from 1024 px (Accounts, Payments, Send money, Beneficiaries, Limits, then the customer and Log out); below that, a top bar with a menu button that says whether it is open, and closes on Escape or after moving to another page. A "Skip to content" link. IBM Plex Sans (400, 600, 700) and Plex Mono (400), self-hosted: Latin subset only, about 85 KB, SIL Open Font License, with the system font as fallback. Every `data-testid`, accessible name and text the tests read is unchanged.

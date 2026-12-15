@@ -311,6 +311,85 @@ describe('Transfer page', () => {
     expect(text('summary-total')).toBe('AED 1,000.00');
   });
 
+  it('shows a live summary beside the form as you type, with Review under it', async () => {
+    await open('10');
+    await type('transfer-amount', '100');
+    expect(text('live-from')).toBe('Everyday');
+    expect(text('live-to')).toContain('Omar Ali');
+    expect(text('live-amount')).toBe('AED 100.00');
+    expect(text('live-fee')).toBe('AED 2.00');
+    expect(text('live-total')).toBe('AED 102.00');
+    expect(el('live-fee-note')).not.toBeNull();
+    expect(el('live-panel')!.contains(el('transfer-review'))).toBe(true);
+    expect(el('transfer-summary')).toBeNull(); // the review step's summary only appears after Review
+  });
+
+  it('the live amount shows a dash until it is a valid amount', async () => {
+    await open();
+    expect(text('live-amount')).toBe('—');
+    await type('transfer-amount', 'abc');
+    expect(text('live-amount')).toBe('—');
+    expect(el('live-total')).toBeNull();
+  });
+
+  it('moves To to another account when From is changed to the To account', async () => {
+    await open();
+    expect(text('live-to')).toContain('Rainy day');
+    await choose('transfer-from', 1); // Rainy day, which was the To account
+    expect(text('live-from')).toBe('Rainy day');
+    expect(text('live-to')).toContain('Everyday');
+    expect(el<HTMLSelectElement>('transfer-to-account')!.selectedIndex).toBe(0);
+  });
+
+  it('shows a dash for To when there is nobody to send to', async () => {
+    TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(Transfer);
+    fixture.componentRef.setInput('beneficiary', '10');
+    await stable();
+    http
+      .expectOne('/api/accounts/')
+      .flush({ count: 1, next: null, previous: null, results: [account({})] });
+    http
+      .expectOne('/api/beneficiaries/')
+      .flush({ count: 0, next: null, previous: null, results: [] });
+    await stable();
+    expect(text('live-to')).toBe('—');
+  });
+
+  it('the live summary shows remarks as they are typed', async () => {
+    await open();
+    await type('transfer-remarks', 'Rent share');
+    expect(text('live-remarks')).toBe('Rent share');
+  });
+
+  it('the live summary follows the To choice', async () => {
+    await open();
+    expect(text('live-to')).toContain('Rainy day');
+    expect(text('live-fee')).toBe('Free');
+    await click('dest-beneficiary');
+    expect(text('live-to')).toContain('Omar Ali');
+    expect(text('live-fee')).toBe('AED 2.00');
+  });
+
+  it('keeps To as two real radios and shows AED before the amount', async () => {
+    await open();
+    const radios = [
+      ...el('transfer-destination')!.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+    ];
+    expect(radios.map((r) => r.closest('label')!.textContent!.trim())).toEqual([
+      'One of my accounts',
+      'A beneficiary',
+    ]);
+    // One group: one Tab stop, arrow keys move between them.
+    expect(radios.map((r) => r.name)).toEqual(['destination', 'destination']);
+    const prefix = el('amount-prefix')!;
+    expect(prefix.textContent!.trim()).toBe('AED');
+    expect(prefix.getAttribute('aria-hidden')).toBe('true'); // the label already says "Amount (AED)"
+    expect(fixture.nativeElement.querySelector('label[for="t-amount"]').textContent.trim()).toBe(
+      'Amount (AED)',
+    );
+  });
+
   it('accepts exactly the whole balance', async () => {
     await open();
     await type('transfer-amount', '1000');

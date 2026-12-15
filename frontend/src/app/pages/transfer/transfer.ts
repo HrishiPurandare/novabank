@@ -1,7 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Component, InjectionToken, OnInit, computed, inject, input, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -65,6 +65,16 @@ export class Transfer implements OnInit {
     initialValue: this.form.getRawValue(),
   });
 
+  /** Picking the To account as From would leave To blank but still set: move To to another account. */
+  private readonly keepToApartFromFrom = this.form.controls.from_account.valueChanges
+    .pipe(takeUntilDestroyed())
+    .subscribe((from) => {
+      const to = this.form.controls.to_account;
+      if (Number(to.value) === Number(from)) {
+        to.setValue(this.activeAccounts().find((a) => a.id !== Number(from))?.id ?? 0);
+      }
+    });
+
   readonly activeAccounts = computed(() => this.accounts().filter((a) => a.status === 'ACTIVE'));
   readonly activeBeneficiaries = computed(() =>
     this.beneficiaries().filter((b) => b.status === 'ACTIVE'),
@@ -113,6 +123,12 @@ export class Transfer implements OnInit {
     if (v.destination === 'own') return '0.00';
     return this.beneficiaries().find((b) => b.id === Number(v.beneficiary))?.transfer_fee ?? '0.00';
   });
+  /** The amount as typed, once it is a valid amount; '' until then (the live summary shows a dash). */
+  readonly amount = computed(() => {
+    const amount = (this.value().amount ?? '').trim();
+    return AMOUNT.test(amount) ? amount : '';
+  });
+  readonly remarks = computed(() => (this.value().remarks ?? '').trim());
   readonly total = computed(() => {
     const amount = (this.value().amount ?? '').trim();
     return AMOUNT.test(amount) ? fromCents(toCents(amount) + toCents(this.fee())) : '';

@@ -752,3 +752,129 @@ label.inline input {
   color: #fff;
   font-weight: 600;
 }
+
+/* --- U3: Send money. Form on the left, live summary on the right once the content area is wide enough. --- */
+.transfer-layout {
+  display: grid;
+  gap: var(--space-5);
+}
+.transfer-layout .panel {
+  margin: 0;
+}
+.transfer-step.panel {
+  max-width: 40rem;
+}
+@media (min-width: 1200px) {
+  .transfer-layout {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+  .transfer-side {
+    position: sticky;
+    top: var(--space-5);
+  }
+}
+.transfer-fields > label:first-child {
+  margin-top: 0;
+}
+.transfer-side h2 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-lg);
+}
+.transfer-side .summary {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-3);
+}
+.transfer-side .summary dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.transfer-side .summary code {
+  display: block;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--slate);
+}
+button.full {
+  width: 100%;
+  max-width: none;
+}
+
+/* "To": two real radios, drawn as one segmented control. The input stays focusable and clickable. */
+.segmented {
+  display: flex;
+  gap: 0;
+}
+.segmented legend {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+}
+.segmented label.inline {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  min-height: var(--control-height);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  text-align: center;
+  line-height: 1.2;
+  border: 1px solid var(--control-edge);
+  background: var(--surface);
+  cursor: pointer;
+}
+.segmented label.inline:first-of-type {
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+.segmented label.inline:last-of-type {
+  border-left: 0;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+.segmented label.inline input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.segmented label.inline:has(input:checked) {
+  background: var(--gulf);
+  border-color: var(--gulf);
+  color: #fff;
+  font-weight: 600;
+}
+.segmented label.inline:has(input:focus-visible) {
+  outline: 2px solid var(--gulf);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+/* High contrast replaces the colours, so mark the chosen segment with the system's own pair. */
+@media (forced-colors: active) {
+  .segmented label.inline:has(input:checked) {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* "AED" inside the amount field, read once by the label instead of twice. */
+.prefixed {
+  position: relative;
+}
+.prefixed .prefix {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  transform: translateY(-50%);
+  color: var(--slate);
+  font-weight: 600;
+  pointer-events: none;
+}
+.prefixed input {
+  padding-left: 3.75rem;
+  font-variant-numeric: tabular-nums;
+}

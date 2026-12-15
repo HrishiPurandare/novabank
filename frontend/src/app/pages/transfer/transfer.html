@@ -1,240 +1,278 @@
-<main class="card">
-  <h1>Send money</h1>
+<main class="page transfer-page">
+  <header class="page-header">
+    <h1>Send money</h1>
+  </header>
 
-  @switch (step()) {
-    @case ('loading') {
-      <p data-testid="transfer-loading">Loading your accounts…</p>
-    }
-    @case ('load-error') {
-      <p class="error" role="alert" data-testid="transfer-load-error">
-        We couldn't load your accounts and beneficiaries.
-      </p>
-      <button type="button" (click)="load()" data-testid="transfer-load-retry">Try again</button>
-    }
-    @case ('form') {
-      <form [formGroup]="form" (ngSubmit)="review()" novalidate data-testid="transfer-form">
-        <label for="t-from">From</label>
-        <select id="t-from" formControlName="from_account" data-testid="transfer-from">
-          @for (a of activeAccounts(); track a.id) {
-            <option [ngValue]="a.id">
-              {{ a.nickname || a.type_label }} · {{ a.balance | money: a.currency }}
-            </option>
-          }
-        </select>
-
-        <fieldset class="destination" data-testid="transfer-destination">
-          <legend>To</legend>
-          <label class="inline">
-            <input type="radio" formControlName="destination" value="own" data-testid="dest-own" />
-            One of my accounts
-          </label>
-          <label class="inline">
-            <input
-              type="radio"
-              formControlName="destination"
-              value="beneficiary"
-              data-testid="dest-beneficiary"
-            />
-            A beneficiary
-          </label>
-        </fieldset>
-
-        @if (form.controls.destination.value === 'own') {
-          <label for="t-to">To account</label>
-          @if (toChoices().length) {
-            <select id="t-to" formControlName="to_account" data-testid="transfer-to-account">
-              @for (a of toChoices(); track a.id) {
-                <option [ngValue]="a.id">{{ a.nickname || a.type_label }}</option>
+  <!-- The form brings its own two panels; every other step sits in one panel. -->
+  <div class="transfer-step" [class.panel]="step() !== 'form'">
+    @switch (step()) {
+      @case ('loading') {
+        <p data-testid="transfer-loading">Loading your accounts…</p>
+      }
+      @case ('load-error') {
+        <p class="error" role="alert" data-testid="transfer-load-error">
+          We couldn't load your accounts and beneficiaries.
+        </p>
+        <button type="button" (click)="load()" data-testid="transfer-load-retry">Try again</button>
+      }
+      @case ('form') {
+        <form
+          [formGroup]="form"
+          (ngSubmit)="review()"
+          novalidate
+          class="transfer-layout"
+          data-testid="transfer-form"
+        >
+          <div class="panel transfer-fields">
+            <label for="t-from">From</label>
+            <select id="t-from" formControlName="from_account" data-testid="transfer-from">
+              @for (a of activeAccounts(); track a.id) {
+                <option [ngValue]="a.id">
+                  {{ a.nickname || a.type_label }} · {{ a.balance | money: a.currency }}
+                </option>
               }
             </select>
-          } @else {
-            <p class="hint" data-testid="no-own-accounts">You have no other account to send to.</p>
-          }
-        } @else {
-          <label for="t-beneficiary">Beneficiary</label>
-          @if (activeBeneficiaries().length) {
-            <select
-              id="t-beneficiary"
-              formControlName="beneficiary"
-              data-testid="transfer-beneficiary"
-            >
-              @for (b of activeBeneficiaries(); track b.id) {
-                <option [ngValue]="b.id">{{ b.name }} · {{ b.iban_display }}</option>
-              }
-            </select>
-          } @else {
-            <p class="hint" data-testid="no-beneficiaries">
-              No confirmed beneficiaries yet.
-              <a routerLink="/beneficiaries">Add one</a>.
-            </p>
-          }
-        }
 
-        <label for="t-amount">Amount (AED)</label>
-        <input
-          id="t-amount"
-          formControlName="amount"
-          inputmode="decimal"
-          autocomplete="off"
-          placeholder="0.00"
-          data-testid="transfer-amount"
-        />
-        @if (amountError()) {
-          <p class="field-error" data-testid="transfer-amount-error">{{ amountError() }}</p>
-        }
+            <fieldset class="destination segmented" data-testid="transfer-destination">
+              <legend>To</legend>
+              <label class="inline">
+                <input
+                  type="radio"
+                  name="destination"
+                  formControlName="destination"
+                  value="own"
+                  data-testid="dest-own"
+                />
+                One of my accounts
+              </label>
+              <label class="inline">
+                <input
+                  type="radio"
+                  name="destination"
+                  formControlName="destination"
+                  value="beneficiary"
+                  data-testid="dest-beneficiary"
+                />
+                A beneficiary
+              </label>
+            </fieldset>
 
-        <label for="t-remarks">Remarks (optional)</label>
-        <input
-          id="t-remarks"
-          formControlName="remarks"
-          maxlength="140"
-          data-testid="transfer-remarks"
-        />
-
-        @if (problem(); as p) {
-          <p
-            class="error"
-            role="alert"
-            data-testid="transfer-error"
-            [attr.data-error-code]="p.code"
-          >
-            {{ p.fields['amount'] || p.fields['remarks'] || p.message }}
-          </p>
-        }
-        @if (limits(); as l) {
-          <p class="hint" data-testid="transfer-limit-hint">
-            Daily limit {{ l.daily_limit | money }}: you can send {{ l.left_today | money }} more
-            today (transfers between your accounts don't count).
-          </p>
-        }
-        <p class="hint">New beneficiaries: AED 10,000 in the first 24 hours.</p>
-        <button type="submit" data-testid="transfer-review">Review</button>
-      </form>
-    }
-    @case ('review') {
-      <ng-container *ngTemplateOutlet="summary" />
-      <div class="row-actions">
-        <button type="button" (click)="send()" data-testid="transfer-confirm">
-          Confirm and send
-        </button>
-        <button type="button" class="secondary" (click)="edit()" data-testid="transfer-edit">
-          Edit
-        </button>
-      </div>
-    }
-    @case ('sending') {
-      <ng-container *ngTemplateOutlet="summary" />
-      <div class="row-actions">
-        <button type="button" disabled data-testid="transfer-confirm">Sending…</button>
-      </div>
-    }
-    @case ('uncertain') {
-      <ng-container *ngTemplateOutlet="summary" />
-      <p class="notice" role="alert" data-testid="transfer-uncertain">
-        {{ problem()?.message }} We can't tell whether this transfer went through. Trying again is
-        safe: if it already went through, you won't be charged twice.
-      </p>
-      <div class="row-actions">
-        <button type="button" (click)="send()" data-testid="transfer-retry">Try again</button>
-        <a
-          routerLink="/accounts"
-          class="button-link secondary"
-          data-testid="transfer-check-accounts"
-          >Check my accounts</a
-        >
-      </div>
-    }
-    @case ('done') {
-      @if (result(); as r) {
-        <div
-          class="success"
-          [class.refused]="r.status === 'REJECTED'"
-          role="status"
-          data-testid="transfer-success"
-        >
-          <h2>{{ heading() }}</h2>
-          <p>
-            <strong data-testid="transfer-success-amount">{{
-              r.amount | money: r.currency
-            }}</strong>
-            to <span data-testid="transfer-success-name">{{ r.creditor_name }}</span>
-          </p>
-          <p class="muted">
-            Reference <code data-testid="transfer-reference">{{ r.reference }}</code>
-          </p>
-          @if (r.status === 'REJECTED') {
-            <p data-testid="transfer-rejection">{{ reason() }}</p>
-          }
-          @if (r.status === 'PENDING' && r.is_late) {
-            <p class="late" data-testid="transfer-late">{{ lateText }}</p>
-          } @else if (r.status === 'PENDING' && r.settlement_date) {
-            <p data-testid="transfer-expected">
-              Expected by {{ r.settlement_date | date: 'EEE d MMM' }}
-            </p>
-          }
-          @if (r.status === 'PENDING') {
-            <p class="hint" data-testid="transfer-pending-note">
-              Payments to other UAE banks settle on the next working day if sent after 2 PM or at
-              the weekend.
-            </p>
-          }
-          @if (replayed()) {
-            <p class="notice" data-testid="transfer-replayed">
-              @if (r.status === 'REJECTED') {
-                You made this payment before. Nothing new was sent.
+            @if (form.controls.destination.value === 'own') {
+              <label for="t-to">To account</label>
+              @if (toChoices().length) {
+                <select id="t-to" formControlName="to_account" data-testid="transfer-to-account">
+                  @for (a of toChoices(); track a.id) {
+                    <option [ngValue]="a.id">{{ a.nickname || a.type_label }}</option>
+                  }
+                </select>
               } @else {
-                This transfer had already gone through. You were not charged twice.
+                <p class="hint" data-testid="no-own-accounts">
+                  You have no other account to send to.
+                </p>
               }
-            </p>
-          }
-        </div>
+            } @else {
+              <label for="t-beneficiary">Beneficiary</label>
+              @if (activeBeneficiaries().length) {
+                <select
+                  id="t-beneficiary"
+                  formControlName="beneficiary"
+                  data-testid="transfer-beneficiary"
+                >
+                  @for (b of activeBeneficiaries(); track b.id) {
+                    <option [ngValue]="b.id">{{ b.name }} · {{ b.iban_display }}</option>
+                  }
+                </select>
+              } @else {
+                <p class="hint" data-testid="no-beneficiaries">
+                  No confirmed beneficiaries yet.
+                  <a routerLink="/beneficiaries">Add one</a>.
+                </p>
+              }
+            }
+
+            <label for="t-amount">Amount (AED)</label>
+            <div class="prefixed">
+              <span class="prefix" aria-hidden="true" data-testid="amount-prefix">AED</span>
+              <input
+                id="t-amount"
+                formControlName="amount"
+                inputmode="decimal"
+                autocomplete="off"
+                placeholder="0.00"
+                data-testid="transfer-amount"
+              />
+            </div>
+            @if (amountError()) {
+              <p class="field-error" data-testid="transfer-amount-error">{{ amountError() }}</p>
+            }
+
+            <label for="t-remarks">Remarks (optional)</label>
+            <input
+              id="t-remarks"
+              formControlName="remarks"
+              maxlength="140"
+              data-testid="transfer-remarks"
+            />
+
+            @if (problem(); as p) {
+              <p
+                class="error"
+                role="alert"
+                data-testid="transfer-error"
+                [attr.data-error-code]="p.code"
+              >
+                {{ p.fields['amount'] || p.fields['remarks'] || p.message }}
+              </p>
+            }
+            @if (limits(); as l) {
+              <p class="hint" data-testid="transfer-limit-hint">
+                Daily limit {{ l.daily_limit | money }}: you can send
+                {{ l.left_today | money }} more today (transfers between your accounts don't count).
+              </p>
+            }
+            <p class="hint">New beneficiaries: AED 10,000 in the first 24 hours.</p>
+          </div>
+          <aside
+            class="panel transfer-side"
+            aria-labelledby="t-summary-title"
+            data-testid="live-panel"
+          >
+            <h2 id="t-summary-title">Summary</h2>
+            <ng-container *ngTemplateOutlet="summary; context: { $implicit: 'live' }" />
+            <button type="submit" class="full" data-testid="transfer-review">Review</button>
+          </aside>
+        </form>
+      }
+      @case ('review') {
+        <ng-container *ngTemplateOutlet="summary; context: { $implicit: 'summary' }" />
         <div class="row-actions">
-          <a
-            [routerLink]="['/accounts', r.from_account]"
-            class="button-link"
-            data-testid="transfer-view-statement"
-            >View statement</a
-          >
-          <button
-            type="button"
-            class="secondary"
-            (click)="startAgain()"
-            data-testid="transfer-another"
-          >
-            Send another
+          <button type="button" (click)="send()" data-testid="transfer-confirm">
+            Confirm and send
+          </button>
+          <button type="button" class="secondary" (click)="edit()" data-testid="transfer-edit">
+            Edit
           </button>
         </div>
       }
+      @case ('sending') {
+        <ng-container *ngTemplateOutlet="summary; context: { $implicit: 'summary' }" />
+        <div class="row-actions">
+          <button type="button" disabled data-testid="transfer-confirm">Sending…</button>
+        </div>
+      }
+      @case ('uncertain') {
+        <ng-container *ngTemplateOutlet="summary; context: { $implicit: 'summary' }" />
+        <p class="notice" role="alert" data-testid="transfer-uncertain">
+          {{ problem()?.message }} We can't tell whether this transfer went through. Trying again is
+          safe: if it already went through, you won't be charged twice.
+        </p>
+        <div class="row-actions">
+          <button type="button" (click)="send()" data-testid="transfer-retry">Try again</button>
+          <a
+            routerLink="/accounts"
+            class="button-link secondary"
+            data-testid="transfer-check-accounts"
+            >Check my accounts</a
+          >
+        </div>
+      }
+      @case ('done') {
+        @if (result(); as r) {
+          <div
+            class="success"
+            [class.refused]="r.status === 'REJECTED'"
+            role="status"
+            data-testid="transfer-success"
+          >
+            <h2>{{ heading() }}</h2>
+            <p>
+              <strong data-testid="transfer-success-amount">{{
+                r.amount | money: r.currency
+              }}</strong>
+              to <span data-testid="transfer-success-name">{{ r.creditor_name }}</span>
+            </p>
+            <p class="muted">
+              Reference <code data-testid="transfer-reference">{{ r.reference }}</code>
+            </p>
+            @if (r.status === 'REJECTED') {
+              <p data-testid="transfer-rejection">{{ reason() }}</p>
+            }
+            @if (r.status === 'PENDING' && r.is_late) {
+              <p class="late" data-testid="transfer-late">{{ lateText }}</p>
+            } @else if (r.status === 'PENDING' && r.settlement_date) {
+              <p data-testid="transfer-expected">
+                Expected by {{ r.settlement_date | date: 'EEE d MMM' }}
+              </p>
+            }
+            @if (r.status === 'PENDING') {
+              <p class="hint" data-testid="transfer-pending-note">
+                Payments to other UAE banks settle on the next working day if sent after 2 PM or at
+                the weekend.
+              </p>
+            }
+            @if (replayed()) {
+              <p class="notice" data-testid="transfer-replayed">
+                @if (r.status === 'REJECTED') {
+                  You made this payment before. Nothing new was sent.
+                } @else {
+                  This transfer had already gone through. You were not charged twice.
+                }
+              </p>
+            }
+          </div>
+          <div class="row-actions">
+            <a
+              [routerLink]="['/accounts', r.from_account]"
+              class="button-link"
+              data-testid="transfer-view-statement"
+              >View statement</a
+            >
+            <button
+              type="button"
+              class="secondary"
+              (click)="startAgain()"
+              data-testid="transfer-another"
+            >
+              Send another
+            </button>
+          </div>
+        }
+      }
     }
-  }
+  </div>
 
-  <ng-template #summary>
-    <dl class="summary" data-testid="transfer-summary">
+  <!-- One summary for both places: 'live' beside the form, 'summary' on the review step. -->
+  <ng-template #summary let-p>
+    <dl class="summary" [attr.data-testid]="p === 'live' ? 'live-summary' : 'transfer-summary'">
       <dt>From</dt>
-      <dd data-testid="summary-from">
+      <dd [attr.data-testid]="p + '-from'">
         {{ fromAccount()?.nickname || fromAccount()?.type_label }}
       </dd>
       <dt>To</dt>
-      <dd data-testid="summary-to">
-        {{ payee()?.name }} <code>{{ payee()?.iban }}</code>
+      <dd [attr.data-testid]="p + '-to'">
+        @if (payee(); as to) {
+          {{ to.name }} <code>{{ to.iban }}</code>
+        } @else {
+          —
+        }
       </dd>
       <dt>Amount</dt>
-      <dd data-testid="summary-amount" class="balance">
-        {{ form.controls.amount.value.trim() | money }}
+      <dd [attr.data-testid]="p + '-amount'" class="balance">
+        {{ (amount() | money) || '—' }}
       </dd>
       <dt>Fee</dt>
-      <dd data-testid="summary-fee">{{ fee() === '0.00' ? 'Free' : (fee() | money) }}</dd>
-      @if (fee() !== '0.00') {
+      <dd [attr.data-testid]="p + '-fee'">{{ fee() === '0.00' ? 'Free' : (fee() | money) }}</dd>
+      @if (fee() !== '0.00' && total()) {
         <dt>Total</dt>
-        <dd data-testid="summary-total" class="balance">{{ total() | money }}</dd>
+        <dd [attr.data-testid]="p + '-total'" class="balance">{{ total() | money }}</dd>
       }
-      @if (form.controls.remarks.value.trim()) {
+      @if (remarks()) {
         <dt>Remarks</dt>
-        <dd data-testid="summary-remarks">{{ form.controls.remarks.value.trim() }}</dd>
+        <dd [attr.data-testid]="p + '-remarks'">{{ remarks() }}</dd>
       }
     </dl>
     @if (fee() !== '0.00') {
-      <p class="hint" data-testid="summary-fee-note">
+      <p class="hint" [attr.data-testid]="p + '-fee-note'">
         The fee is returned only if a system failure stops the payment.
       </p>
     }
