@@ -763,7 +763,7 @@ label.inline input {
 }
 .transfer-side .summary code {
   display: block;
-  white-space: nowrap;
+  text-wrap: balance; /* an IBAN is wider than this column on a 1280px screen: two even lines */
   font-size: var(--text-xs);
   color: var(--slate);
 }

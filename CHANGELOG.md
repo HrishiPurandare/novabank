@@ -2,7 +2,7 @@
 
 All notable changes to NovaBank. Dates are when the work was done.
 
-## [Unreleased]
+## [1.5.0] - 2026-12-20
 
 ### Added
 - **UI refresh, part 2 (U2): Accounts and Payments.** Accounts has a total-balance band, a tile per account with "Send from this account" (active accounts only; it opens Send money with that account picked), and a Recent payments panel with the 5 newest, loaded on its own so a failure there never hides the accounts, and reloaded by "Try again". Payments has filters for All, On its way, Completed and Not accepted, refunded; the filter stays in the URL and while paging, and an unknown value shows All.
@@ -15,6 +15,7 @@ All notable changes to NovaBank. Dates are when the work was done.
 
 ### Fixed
 - Send money: choosing the "To" account as "From" left "To" blank on screen but still set, so the review showed a payment to the same account. "To" now moves to another account.
+- Send money: from 1200px up, the payee's IBAN ran past the edge of the summary panel. It now wraps into two even lines.
 
 ### Changed
 - **UI refresh, part 1 (U1): design tokens and the app frame.** One set of colour, type, spacing and radius tokens in `styles.css` (Gulf, Ink, Slate, Line, Mist, and In / Wait / Stop used only for meaning). Controls are 44 px tall with a 2 px focus ring; input borders are 3:1 against white; status pills use the tokens. A sidebar from 1024 px (Accounts, Payments, Send money, Beneficiaries, Limits, then the customer and Log out); below that, a top bar with a menu button that says whether it is open, and closes on Escape or after moving to another page. A "Skip to content" link. IBM Plex Sans (400, 600, 700) and Plex Mono (400), self-hosted: Latin subset only, about 85 KB, SIL Open Font License, with the system font as fallback. Every `data-testid`, accessible name and text the tests read is unchanged.

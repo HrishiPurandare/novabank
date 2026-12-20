@@ -1422,3 +1422,81 @@ docker compose up --build --wait
 4. The raise is scheduled (with its start time), the limit is now lower, and the raise was cancelled. Cancelling a scheduled raise needs no code, so that email tells the customer.
 
 </details>
+
+---
+
+# Part 13: The UI refresh (1.5.0, 12-20 Dec 2026)
+
+The bank worked, but every page was one white card on grey. 1.5.0 changes the structure and the finish, not the rules: an app frame, a balance band, a live payment summary, a statement grouped by day. The before and after pictures are in the README. The hard part was doing it without breaking the tests in this repo or the Playwright suite in another one.
+
+## 85. Key concepts
+
+| Concept | Where | In one line |
+|---|---|---|
+| Design tokens | `frontend/src/styles.css`, `:root` | Colours, type, spacing and radius have names (`--gulf`, `--space-4`); a change is made once |
+| The test contract | every template | `data-testid`s, accessible names and the texts tests read stay the same, so a redesign doesn't rewrite the suite |
+| Real controls underneath | `transfer.html`, "To" | The segmented control is two radios with one `name`: one Tab stop, arrow keys switch, no extra JavaScript |
+| One template, two places | `transfer.html`, `#summary` | The live summary and the review step share it; the ids differ (`live-*`, `summary-*`) so a test can't read the wrong one |
+| One `<tbody>` per day | `statement.html`, `days` in `statement.ts` | A `<th scope="rowgroup">` names the day for its rows, so a screen reader gets the date the eye sees |
+| A failure stays small | `accounts.ts` | Recent payments load on their own; if they fail, the balances stay |
+| Filters in the URL | `payments.ts`, `?status=` | Back, refresh and a shared link all keep the filter; an unknown value shows All |
+| Visual baselines change on purpose | the Playwright repo | Functional tests should pass unchanged; the screenshots should fail, be looked at, and be replaced by a person |
+
+## 86. Bugs found while building
+
+1. **The "To" radios had no shared name.** Each was its own Tab stop and the arrow keys did nothing. Older than the refresh; found by using the keyboard.
+2. **Choosing the To account as From** left To blank on screen but still set, so the review showed a payment to the same account.
+3. **A labelled `<section>` crashed Firefox during the axe scan**, 3 runs out of 3. The summary is an `<aside>` instead.
+4. **The IBAN ran out of the summary panel** from 1200px up. Every test was green: nothing checks that text stays inside its box. Taking the README screenshots showed it. It now wraps into two even lines.
+
+## 87. Read it, in this order
+
+1. `frontend/src/styles.css`: the tokens, then `.transfer-side` and `.statement thead th`.
+2. `frontend/src/app/app.html` and `app.ts`: the sidebar, the menu button, the skip link.
+3. `frontend/src/app/pages/accounts/`: the band, the tiles, recent payments.
+4. `frontend/src/app/pages/transfer/transfer.html`: the radios, then the `#summary` template and its two uses.
+5. `frontend/src/app/pages/statement/`: `days`, then the table.
+6. Tests: `app.spec.ts`, and the U2 to U4 cases in each page's spec.
+
+## 88. Run it
+
+```bash
+docker compose up --build --wait
+```
+
+1. Log in as Priya and make the window narrower: 1440, 1200, 1024, then 375 px. Note what moves at each step.
+2. Send money using only the keyboard: Tab to "To", change it with an arrow key, then go on to Review.
+3. Open Payments, choose Completed, and press Back.
+4. On Node 25 or newer, run the unit tests with `NODE_OPTIONS=--no-experimental-webstorage npm test`. Without it, Node's own `localStorage` hides the test browser's and 31 tests fail. CI uses Node 22, where this doesn't happen.
+
+## 89. Break it
+
+1. In `transfer.html`, remove `name="destination"` from both radios. Try the keyboard. Which test notices, if any?
+2. In `styles.css`, give `.transfer-side .summary code` back its `white-space: nowrap`. Look at Send money at 1280px with a beneficiary chosen. Which tests fail? What kind of test would catch it?
+3. In `statement.ts`, group the days by UTC date instead of Dubai date. Which spec fails, and for which transactions would a customer see the wrong day?
+4. Change `--gulf` to a light blue. Which check catches the unreadable button text?
+
+## 90. Explain it
+
+| Question | Short answer |
+|---|---|
+| How do you redesign an app without rewriting its tests? | Agree what tests may rely on (test ids, accessible names, key texts), keep that fixed, and let only the visual baselines change |
+| Why keep real radios under a custom look? | The browser gives keyboard, focus and screen-reader behaviour for free; a `div` needs all of it rebuilt |
+| All tests were green and the IBAN still overflowed. Why? | They check what the page says, not where it sits. That needs a visual baseline of that state, or an assertion on element sizes |
+| Why group with `<tbody>` and not just a styled row? | `scope="rowgroup"` ties the date to its rows for assistive technology; a styled row is only a picture of a heading |
+| Were the before and after pictures a fair comparison? | Yes: the 1.4.0 front end and the 1.5.0 one, on the same API and database |
+
+## 91. Quiz
+
+1. Why do the live summary and the review step use different test ids?
+2. Recent payments fail to load. What does the customer still see, and what does "Try again" reload?
+3. After this release, which Playwright tests are expected to fail, and what do you do about them?
+
+<details>
+<summary>Answers</summary>
+
+1. Both come from one template. With the same ids, a test for the review step could pass by reading the live summary.
+2. The total and the account tiles. "Try again" on the accounts error reloads the recent payments too.
+3. The visual ones, because the screens changed on purpose. Retake the baselines in CI, look at every picture, and commit only the right ones.
+
+</details>

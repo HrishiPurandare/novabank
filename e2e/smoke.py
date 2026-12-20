@@ -242,11 +242,15 @@ def main() -> int:
 
     key = str(uuid.uuid4())
     body = {"from_account": source["id"], "beneficiary": beneficiary, "amount": "1.00", "remarks": "smoke"}
-    first = request("POST", f"{BASE}/api/transfers/", token=priya, body=body, headers={"Idempotency-Key": key})
+    first = request(
+        "POST", f"{BASE}/api/transfers/", token=priya, body=body, headers={"Idempotency-Key": key}
+    )
     if not check(first.status == 201, "AED 1.00 sent", first.text[:200]):
         return finish(report)
     transfer = first.json()
-    again = request("POST", f"{BASE}/api/transfers/", token=priya, body=body, headers={"Idempotency-Key": key})
+    again = request(
+        "POST", f"{BASE}/api/transfers/", token=priya, body=body, headers={"Idempotency-Key": key}
+    )
     check(
         again.status == 201
         and again.headers.get("idempotent-replayed") == "true"

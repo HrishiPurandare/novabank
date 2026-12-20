@@ -9,7 +9,7 @@ A small, realistic banking app built **to be tested**. It's the shared system un
 
 NovaBank is fictional. All customers, accounts and money are invented test data.
 
-![Statement screen: filters, running balance, Dubai time](docs/statement.jpg)
+![Accounts: total balance, a tile per account, recent payments with their status](docs/accounts-after.webp)
 
 ## At a glance
 
@@ -17,7 +17,7 @@ NovaBank is fictional. All customers, accounts and money are invented test data.
 |---|---|
 | **What** | A fictional UAE bank: accounts, statements, beneficiaries with emailed codes, transfers with real limit rules, a daily limit the customer changes with an emailed code, ISO 20022 `pacs.008` out and `pacs.002` answers in, an AED 2.00 fee, late payments and a daily reconciliation |
 | **Stack** | Django 5.2 LTS + DRF · Angular 21 (signals, zoneless) · Postgres 17 · nginx · Docker Compose · Mailpit |
-| **Tests** | 513 API tests (+11 that need real Postgres row locks) · 209 Angular unit tests · 42-check smoke test against the running containers |
+| **Tests** | 515 API tests (+11 that need real Postgres row locks) · 243 Angular unit tests · 42-check smoke test against the running containers |
 | **CI** | 4 jobs on every push: API on SQLite and Postgres, front end (format, tests, build), and the whole Docker stack + smoke test |
 | **Run it** | `docker compose up --build --wait` → http://localhost:8080 |
 
@@ -33,6 +33,16 @@ flowchart LR
     T["e2e/smoke.py<br/>(CI, every push)"] -.-> W
     T -.->|reads codes| M
 ```
+
+## Before and after the 1.5.0 refresh
+
+Same API, same data, same test ids and accessible names. Only the front end changed, so the functional tests still describe the same bank.
+
+| | 1.4.0 | 1.5.0 |
+|---|---|---|
+| **Accounts** | ![Accounts in 1.4.0: a list in one card](docs/accounts-before.webp) | ![Accounts in 1.5.0: balance band, account tiles, recent payments](docs/accounts-after.webp) |
+| **Send money** | ![Send money in 1.4.0: one column of fields](docs/transfer-before.webp) | ![Send money in 1.5.0: the form beside a live summary with fee and total](docs/transfer-after.webp) |
+| **Statement** | ![Statement in 1.4.0: the date repeated on every row](docs/statement-before.webp) | ![Statement in 1.5.0: rows grouped by day under a balance band](docs/statement-after.webp) |
 
 ## Bugs the tests caught while building it
 
@@ -110,8 +120,8 @@ npm ci && npm start               # http://localhost:4200 (proxies /api to :8000
 ## Tests
 
 ```bash
-cd backend && pytest -q           # 513 API tests (+11 concurrency tests on Postgres)
-cd frontend && npm test           # 209 Angular unit tests (Vitest, run in UTC)
+cd backend && pytest -q           # 515 API tests (+11 concurrency tests on Postgres)
+cd frontend && npm test           # 243 Angular unit tests (Vitest, run in UTC)
 ```
 
 ```bash
